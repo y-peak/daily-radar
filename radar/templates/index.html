@@ -1,4 +1,5 @@
-{# 总览：问候 + 模块卡（一卡一行：图标/标题/hero 数字/趋势迷你图/时间戳）。
+<div id="peak-app" aria-live="polite">载入情报台…</div>
+<noscript>{# 总览：问候 + 模块卡（一卡一行：图标/标题/hero 数字/趋势迷你图/时间戳）。
    数据从 build_index 现算，m.latest / m.subtitle / m.days / m.schedule 都已经在。
    加上两天 hero 数据：每个模块挑 1 个最能代表今天的数（n / delta）。
    hero 字段由模块调用 build_index 时自己注入；这里是基线渲染，缺字段就降级。 #}
@@ -83,3 +84,4 @@
   <p class="hint">在服务器上执行：<code>python3 -m radar run all</code></p>
 </div>
 {% endif %}
+</noscript>

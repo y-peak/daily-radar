@@ -501,6 +501,8 @@ def create_app(root: Path | None = None) -> Flask:
     def api_modules():
         return jsonify({"modules": [m.meta() for m in modules]})
 
+    from .portal import register
+    register(app, cfg)
     return app
 
 

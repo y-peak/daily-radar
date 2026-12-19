@@ -18,8 +18,9 @@
 <link rel="icon" href="/static/icons/favicon.ico">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="/static/style.css?v={{ asset_ver }}">
+<link rel="stylesheet" href="/static/peak.css?v=20261219b">
 </head>
-<body data-fingerprint="{{ fingerprint }}">
+<body class="peak {% if not active %}desk{% endif %}" data-fingerprint="{{ fingerprint }}">
 
 {# 下拉刷新指示器：固定位置，平时藏在顶栏后面；pull-show 时滑下来。
    放在 body 开头 → 永远在最上层。 #}
@@ -33,7 +34,7 @@
 <header class="topbar">
   <a class="brand" href="/">
     <span class="brand-dot"></span>
-    <span>{{ app.name }}</span>
+    <span>PEAK <b>个人情报台</b></span>
   </a>
   <div class="topbar-right">
     <span id="freshness" class="freshness" title="数据新鲜度">—</span>
@@ -69,15 +70,9 @@
 {% endif %}
 
 {# 顶部 tabs —— 桌面端显示，移动端让位给底栏（CSS 媒体查询控制）。 #}
-<nav class="tabs">
-  <a class="tab {% if not active %}active{% endif %}" href="/">总览</a>
-  {% for item in nav %}
-  <a class="tab {% if active == item.name %}active{% endif %}"
-     href="/{{ item.name }}/">{{ item.title }}</a>
-  {% endfor %}
-</nav>
 
-<main class="wrap swipe-deck">
+
+<main class="wrap">
 
 {# 安装 App 横幅：只在首页（active 为空时）渲染。
    是否显示由 JS 根据屏幕宽度 + 是否在 App 内（?t=） + 是否曾被关闭 决定。 #}
@@ -92,7 +87,7 @@
 </aside>
 {% endif %}
 
-{% if dates and date %}
+{% if dates and date and active != "reader" %}
 <div class="datebar">
   <div class="datebar-head">
     <span class="date-main">{{ date }}</span>
@@ -133,30 +128,7 @@
 {# 底栏导航 —— 移动端 Material 3 风格。
    icon + label 双层（active 时 label 才浮出）；桌面端走 CSS 隐藏。
    nav 数据从总览而来，每个模块项都有图标（按模块名分配内置 SVG）。 #}
-<nav class="bottom-nav" aria-label="主导航">
-  <a class="bn-item {% if not active %}active{% endif %}" href="/">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V21h-6v-7H9v7H3z"/></svg>
-    <span class="label">总览</span>
-  </a>
-  {% for item in nav %}
-  <a class="bn-item {% if active == item.name %}active{% endif %}"
-     href="/{{ item.name }}/">
-    {% if item.name == 'market_flow' %}
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l3-3 4 4 5-6"/></svg>
-    {% elif item.name == 'github_trending' %}
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.44 5.44 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22"/></svg>
-    {% elif item.name == 'reader' %}
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M4 4.5A2.5 2.5 0 016.5 2H20v20H6.5A2.5 2.5 0 014 19.5z"/><path d="M9 7h7M9 11h5"/></svg>
-    {% elif item.name == 'news' %}
-    {# 报纸：一条横线代表"一篇"，短横线代表"正文" —— 比通用方格更像"新闻" #}
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14a2 2 0 002-2V4"/><path d="M17 19H6a2 2 0 01-2-2V5"/><path d="M8 9h9M8 13h9M8 17h5"/></svg>
-    {% else %}
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-    {% endif %}
-    <span class="label">{{ item.title[:4] }}</span>
-  </a>
-  {% endfor %}
-</nav>
+
 
 {# FAB（悬浮按钮）：分享+刷新之外，多一个"立即刷新"快捷入口。
    桌面端显示在右下；移动端让位给底栏，避免抢占拇指区。
@@ -251,5 +223,16 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="/static/app.js?v={{ asset_ver }}"></script>
+<nav id="peak-nav" aria-label="主导航">
+{% for id,name,url,path in [
+('today','首页','/','M3 11l9-8 9 8v10h-7v-7h-4v7H3Z'),
+('discover','发现','/#discover','M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16 8l-3 6-6 3 3-6Z'),
+('reader','书房','/reader/','M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14'),
+('funds','持仓','/#funds','M3 19h18M4 14l5-6 5 4 6-9M16 3h4v4'),
+('mine','我的','/#mine','M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2Z')] %}
+<a data-tab="{{id}}" href="{{url}}" class="{% if active==id or (active in ['watchlist','market_flow'] and id=='funds') or (active=='github_trending' and id=='discover') or (active=='settings' and id=='mine') %}selected{% endif %}"><svg viewBox="0 0 24 24"><path d="{{path}}"/></svg>{{name}}</a>
+{% endfor %}
+</nav>
+<script src="/static/peak.js?v=20261219b"></script>
 </body>
 </html>
