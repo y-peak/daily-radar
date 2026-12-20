@@ -2,7 +2,7 @@
 'use strict';
 const $=s=>document.querySelector(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function read(k,f={}){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
-function write(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{alert('设备存储不可用，未保存。')}}
+function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{alert('设备存储不可用，未保存。');return false}}
 const reader=$('.reader[data-chapter]');
 if(reader){
  const key='peak.note.'+reader.dataset.book+'.'+reader.dataset.chapter;
@@ -29,12 +29,58 @@ const app=$('#peak-app');if(!app)return;
 let tab='github',span='weekly',q='',data={boards:{}},brief={},saved=read('peak.saved',{}),funds=read('peak.funds',[]),items=[],page=0;
 const fmt=n=>Number(n).toLocaleString('en-US'),link=(url,title)=>'<a class="ext" href="'+esc(url)+'">'+esc(title)+' ↗</a>';
 const heading=(t,u,l)=>'<div class="lineup heading"><h2>'+t+'</h2><a href="'+u+'">'+l+' →</a></div>';
-const skills={'ai-video-generation':'按提示词或图片调用视频生成服务','ai-image-generation':'调用多种模型制作插画和角色参考图','ai-avatar-video':'通过人物图像和声音生成口播视频','twitter-automation':'辅助管理社交媒体发布流程','design-mobile-apps':'移动端界面设计与排版规范','agent-browser':'让智能体操作浏览器并检查页面','find-skills':'按需求查找可用技能','react-best-practices':'React 组件开发与性能优化','vercel-react-best-practices':'检查 React 与 Next.js 性能问题'};
-function summary(r){const b=(brief.repos||[]).find(a=>a.full_name===r.repo);return r.url.startsWith('https://skills.sh/')?(skills[r.name]||'查看技能用法与依赖'):(b?.ai_tagline||b?.what||r.desc||'查看项目说明')}
-function mark(r){return '<button class="mark '+(saved[r.url]?'on':'')+'" data-idx="'+(items.push(r)-1)+'" aria-label="收藏 '+esc(r.name)+'" aria-pressed="'+!!saved[r.url]+'"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></button>'}
+const category = r => r.url.startsWith('https://skills.sh/')?'skills':
+ r.url.startsWith('https://registry.modelcontextprotocol.io/')?'mcp':'github';
+const docLabels = {'readme':'Mac · README','skill-file':'Mac · SKILL.md',
+ 'public-readme':'公开 README','skill-page':'技能详情页','registry':'MCP 注册表','description':'仅仓库简介'};
+const insight = r => data.insights?.[r.url] || r.insight || {};
+const daily = r => category(r)==='github' && (brief.repos||[]).find(x=>x.full_name===r.repo);
+const summary = r => insight(r).summary || daily(r)?.ai_tagline || daily(r)?.what || r.desc || '资料不足，功能待核实';
+const safeSource = (url,title) => /^https:\/\/(github\.com|skills\.sh|registry\.modelcontextprotocol\.io|raw\.githubusercontent\.com)\//.test(url)?link(url,title):'';
+let group='', connections=new Map(), trials=read('peak.trials.v1',{}), offline=false;
+function connect(){
+ connections=new Map();
+ for(const row of [...Object.values(data.boards).flat(),...(data.mcps||[])]){
+   if(!row.repo)continue;
+   const k=row.repo.toLowerCase();
+   if(!connections.has(k))connections.set(k,new Map());
+   connections.get(k).set(row.url,row);
+ }
+}
+function mark(r){
+ return '<button class="mark '+(saved[r.url]?'on':'')+'" data-idx="'+(items.push(r)-1)+'" aria-label="收藏 '+esc(r.name)+'" aria-pressed="'+!!saved[r.url]+'"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></button>';
+}
 function row(r,i){
- const skill=r.url.startsWith('https://skills.sh/'),detail=!skill&&(brief.repos||[]).find(b=>b.full_name===r.repo);
- return '<div class="row"><span class="numx">'+String(i+1).padStart(2,'0')+'</span><div class="grow"><h3><a rel="noreferrer" target="_blank" href="'+esc(r.url)+'">'+esc(r.name)+'</a></h3><p class="clip">'+esc(summary(r))+'</p><div><span class="rank">'+(skill?'安装 ':'★ +')+fmt(r.n)+'</span><small>'+esc(r.tag)+'</small>'+(r.state==='saved'?'<span class="tagx">已存 Mac</span>':'')+'</div><details><summary style="font-size:12px;color:var(--text-faint)">详情与来源</summary><p>'+esc([detail?.ai_detail,detail?.ai_usage,r.desc].filter(Boolean).join(' · ')||r.tag)+'</p>'+link(r.url,skill?'技能说明':'项目主页')+'　'+(r.url===r.source?'':link(r.source,skill?'源仓库':'榜单来源'))+'</details></div>'+mark(r)+'</div>'
+ const type=category(r), sk=type==='skills', mcp=type==='mcp', a=insight(r);
+ const related=Array.from(connections.get(r.repo?.toLowerCase())?.values()||[]).filter(x=>x.url!==r.url);
+ const metric=mcp?'MCP · '+(r.modes||[]).join(' / '):(tab==='picks'?(sk?'Skill · ':'项目 · '):'')+(sk?'安装 ':'★ +')+fmt(r.n);
+ const detail=daily(r);
+ const field=(title,v)=>v?'<p><b>'+title+'</b>'+esc(v)+'</p>':'';
+ const tag=sk&&!r.repo?'独立网站 · '+r.tag:r.tag;
+ const source=a.guide?safeSource(a.guide,'查看依据'):
+    a.ref&&a.ref!==r.url?safeSource(a.ref,'查看依据'):'';
+ const evidence=a.model?'DeepSeek Flash · '+(docLabels[a.kind]||'资料摘要'):
+    detail?.ai_tagline?'日榜分析':r.desc?'来源原文':'待补充';
+ const pos=mcp||page==='mine'||tab==='picks'?'':String(i+1).padStart(2,'0')+'　';
+ const trial=trials[r.url]?'<a href="#practice">已加入实践 →</a>':
+    '<button data-trial="'+items.length+'">＋ 加入实践</button>';
+ return '<article class="tool-card"><div class="lineup"><small>'+pos+esc(metric)+'</small>'+
+    (a.group?'<span class="tagx">'+esc(a.group)+'</span>':'')+mark(r)+'</div>'+
+    '<h3>'+esc(r.name)+'</h3><p class="purpose">'+esc(summary(r))+'</p>'+
+    (tab==='picks'?'<p class="picked-example">'+esc(a.example)+'</p>':'')+
+    '<small>'+esc(tag)+(r.state==='saved'?'　·　仓库已归档':'')+'</small>'+
+    '<details><summary>用法与来源'+(related.length?'　·　同仓 '+related.length+' 项':'')+'</summary>'+
+    field('使用场景',a.example||detail?.ai_detail)+field('使用条件',a.needs||(!a.summary&&detail?.ai_usage)||'资料未说明，使用前请核实依赖和费用。')+
+    (sk&&!r.repo?'<p>站外发布，未匹配 GitHub 仓库。请先核对作者和权限。</p>':'')+
+    (r.desc&&summary(r)!==r.desc?field('原始简介',r.desc):'')+
+    '<p class="basis">'+esc(evidence)+(a.rev?' · '+esc(a.rev.slice(0,8)):'')+
+    (a.analyzed?' · '+esc(a.analyzed.slice(0,10)):'')+(a.previous||r.previous?' · 沿用上次分析':'')+
+    (mcp?' · v'+esc(r.version)+' · 核对于 '+esc(r.checked?.replace('T',' ')):'')+'</p>'+
+    '<div class="tool-links">'+safeSource(r.url,mcp?'注册记录':sk?'技能原文':'项目主页')+source+
+    (r.source!==r.url?safeSource(r.source,sk||mcp?'源仓库':'榜单来源'):'')+trial+'</div>'+
+    (related.length?'<details><summary>同仓项目与技能</summary>'+related.map(x=>
+      '<div class="relative-tool">'+safeSource(x.url,x.name)+'<p>'+esc(summary(x))+'</p></div>').join('')+'</details>':'')+
+    '</details></article>';
 }
 const rows=a=>'<div class="sheet">'+(a.length?a.map(row).join(''):'<div class="emptyx">暂无记录</div>')+'</div>';
 function book(){
@@ -43,15 +89,58 @@ function book(){
  const [slug,b]=last;
  return '<a class="sheet inset bookbit" href="/reader/'+encodeURIComponent(slug)+'/'+encodeURIComponent(b.last)+'.html"><span class="spine">AI</span><div class="grow"><small>继续阅读 · '+esc(b.title)+'</small><h3>'+esc(b.lastTitle||b.last)+'</h3></div>→</a>'
 }
-function chips(k,arr,current){return '<div class="chipsx">'+arr.map(([v,l])=>'<button class="'+(current===v?'on':'')+'" data-'+k+'="'+v+'">'+l+'</button>').join('')+'</div>'}
+function chips(k,arr,current){return '<div class="chipsx">'+arr.map(([v,l])=>'<button aria-pressed="'+(current===v)+'" class="'+(current===v?'on':'')+'" data-'+k+'="'+v+'">'+l+'</button>').join('')+'</div>'}
+// 按当前周榜顺序各取一个相关工具，保留真实来源，并避免同仓占满推荐。
+function picks(){
+ const repos=new Set(), result=[];
+ const pool=[...(data.boards['github-weekly']||[]),...(data.boards['skills-weekly']||[]),...(data.mcps||[])];
+ for(const [type,g] of [['github','视频创作'],['skills','产品设计'],['mcp','自动化'],
+                         ['skills','写作阅读'],['github','学习资料'],['skills','视频创作'],['mcp','开发工具']]){
+   const row=pool.find(r=>category(r)===type && !repos.has(r.repo||r.url) && insight(r).group===g && insight(r).example);
+   if(row){result.push(row);repos.add(row.repo||row.url)}
+ }
+ return result;
+}
 function list(){
- items=[];const all=data.boards[tab+'-'+span]||[],r=all.filter(x=>[x.name,x.tag,x.desc,summary(x)].join(' ').toLowerCase().includes(q.toLowerCase()));
- $('#list').innerHTML='<small>共 '+r.length+' 条　·　'+esc(data.time||'待同步')+'</small>'+rows(r);
+ items=[];
+ const all=tab==='picks'?picks():tab==='mcp'?data.mcps||[]:data.boards[tab+'-'+span]||[];
+ const groups=[...new Set(all.map(r=>insight(r).group).filter(Boolean))];
+ if(!groups.includes(group))group='';
+ $('#tool-group').innerHTML='<option value="">全部用途</option>'+groups.map(g=>
+    '<option '+(g===group?'selected':'')+'>'+esc(g)+'</option>').join('');
+ const stamp=tab==='mcp'?all[0]?.checked?.replace('T',' '):data.time;
+ const matched=all.map((r,i)=>({r,i})).filter(({r})=>{
+   const a=insight(r);
+   return (!group||a.group===group)&&[r.name,r.tag,r.repo,r.desc,summary(r),a.group,a.example,a.needs]
+     .join(' ').toLowerCase().includes(q.toLowerCase());
+ });
+ $('#list').innerHTML='<small>共 '+matched.length+' 项　·　'+(offline?'本机缓存 ':'')+esc(stamp||'待同步')+'</small>'+
+    (matched.length?'<div class="sheet">'+matched.map(({r,i})=>row(r,i)).join('')+'</div>':
+    '<div class="sheet emptyx">'+(all.length?'没有匹配的条目，请换个关键词或用途。':'暂无数据，请稍后刷新。')+'</div>');
 }
 function discover(){
- const sk=tab==='skills';
- app.innerHTML='<div class="lineup"><h1>发现</h1>'+'<a class="source" href="/news/">新闻资讯 →</a>'+'</div>'+chips('type',[['github','GitHub 项目'],['skills','Agent Skills']],tab)+chips('period',[['daily',sk?'24 小时':'今日'],['weekly','本周'],['monthly',sk?'近四周':'本月']],span)+'<input type="search" id="find" placeholder="搜索名称、介绍或技术栈"><p>'+(sk?(span==='daily'?'skills.sh 24 小时趋势样本，含站外技能。':'按 skills.sh 累计榜样本最近'+(span==='monthly'?'四周':'一周')+'的安装量排序。'):'GitHub Trending 综合及语言榜去重，按期间增星排序。')+'</p><div class="lineup"><a class="source" href="/github_trending/">GitHub 每日深读 →</a><a class="source" href="#skills">Skills →</a></div><div id="list" class="stack"></div>';
- $('#find').value=q;$('#find').oninput=e=>{q=e.target.value.trim();list()};list();
+ const sk=tab==='skills', mcp=tab==='mcp';
+ const intro=tab==='picks'?'按独立开发、写作与视频创作，从周榜和 MCP 精选中跨仓选取。':
+   mcp?'让助手连接外部工具。来自 MCP 注册表，按选题展示，收录不代表已安装。':
+   sk?'教 AI 完成具体任务的技能。按 skills.sh '+(span==='daily'?'24 小时趋势取样。':span==='weekly'?'近一周安装量排序。':'近四周安装量排序。'):
+   '可研究和使用的开源项目。按 GitHub Trending 综合及分类样本的期间增星排序。';
+ app.innerHTML='<div class="lineup"><h1>发现</h1><a class="source" href="/news/">新闻资讯 →</a></div>'+
+   chips('type',[['github','项目'],['skills','Skills'],['mcp','MCP'],['picks','精选']],tab)+
+   (mcp||tab==='picks'?'':chips('period',[['weekly','本周'],['monthly',sk?'近四周':'本月'],['daily',sk?'24 小时':'今日']],span))+
+   '<div class="tool-search"><input type="search" id="find" aria-label="搜索功能" placeholder="搜功能、场景或名称"><select id="tool-group" aria-label="筛选用途"></select></div>'+
+   '<p>'+intro+'</p>'+(tab==='github'?'<a class="source" href="/github_trending/">GitHub 每日深读 →</a>':'')+
+   '<div id="list" class="stack"></div>';
+ $('#find').value=q;
+ $('#find').oninput=e=>{q=e.target.value.trim();list()};
+ $('#tool-group').onchange=e=>{group=e.target.value;list()};
+ list();
+}
+function showTrials(){
+ if(!Object.keys(trials).length)return;
+ const section=document.createElement('section');
+ section.innerHTML='<h2 class="heading">待试工具</h2><div class="sheet">'+Object.values(trials).map((r,i)=>
+   '<div class="inset">'+safeSource(r.url,r.name)+'<p>'+esc(r.task)+'</p><button data-untry="'+i+'">移出实践</button></div>').join('')+'</div>';
+ app.querySelector('.stack').after(section);
 }
 function mine(){
  let version='版本与更新';
@@ -77,7 +166,7 @@ function fundPage(){
  });
 }
 function render(){
- items=[];page=location.hash.slice(1)||'today';if(page==='skills'){tab='skills';page='discover'}else if(page==='discover')tab='github';
+ items=[];page=location.hash.slice(1)||'today';if(page==='skills'||page==='mcp'){tab=page;page='discover'}else if(page==='discover')tab='github';
  const picking=page==='choose'||page.startsWith('pick/');
  const active=picking?'reader':page==='funds'?'mine':page;
  document.querySelectorAll('#peak-nav a').forEach(a=>{
@@ -85,17 +174,27 @@ function render(){
    if(a.dataset.tab===active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
  });
  if(page==='discover')discover();else if(page==='mine')mine();else if(page==='funds')fundPage();else if(picking)app.innerHTML=peakGrowth.choose(page.split('/')[1]);
- else if(page==='practice')app.innerHTML=peakGrowth.practice();
+ else if(page==='practice'){app.innerHTML=peakGrowth.practice();showTrials()}
  else app.innerHTML=peakGrowth.home(book());
 }
 app.onclick=e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.type||d.period){tab=d.type||tab;span=d.period||span;q='';discover()}
- if(d.idx!==undefined){const r=items[+d.idx];if(saved[r.url])delete saved[r.url];else saved[r.url]=r;write('peak.saved',saved);b.classList.toggle('on',!!saved[r.url]);b.setAttribute('aria-pressed',!!saved[r.url]);if(page==='mine')mine()}
+ if(d.type||d.period){tab=d.type||tab;span=d.period||span;group='';q='';discover()}
+ if(d.idx!==undefined){const r=items[+d.idx];if(saved[r.url])delete saved[r.url];else saved[r.url]={...r,insight:insight(r)};write('peak.saved',saved);b.classList.toggle('on',!!saved[r.url]);b.setAttribute('aria-pressed',!!saved[r.url]);if(page==='mine')mine()}
+ if(d.trial!==undefined){
+   const r=items[+d.trial];
+   trials[r.url]={url:r.url,name:r.name,task:insight(r).example||summary(r)};
+   if(!write('peak.trials.v1',trials)){delete trials[r.url];return}
+   b.outerHTML='<a href="#practice">已加入实践 →</a>';
+ }
+ if(d.untry!==undefined){
+   delete trials[Object.keys(trials)[+d.untry]];
+   if(!write('peak.trials.v1',trials))trials=read('peak.trials.v1',{});render();
+ }
  if(d.remove){funds=funds.filter(f=>f.code!==d.remove);write('peak.funds',funds);fundPage()}
 };
 async function get(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error(r.status);return r.json()}
-window.addEventListener('hashchange',()=>{q='';span='weekly';render();scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{q='';group='';span='weekly';render();scrollTo(0,0)});
 let stamp=peakGrowth.period();
 function checkDate(){
  const now=peakGrowth.period();
@@ -108,9 +207,9 @@ window.addEventListener('pageshow',e=>{if(e.persisted)render()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDate()});
 setInterval(checkDate,60000);
 render();
-Promise.all([get('/api/rankings').catch(()=>read('peak.cache',data)),get('/api/desk').catch(()=>({}))]).then(([d,b])=>{
- data=d;brief=b;
+Promise.all([get('/api/rankings').catch(()=>{offline=true;return read('peak.cache',data)}),get('/api/desk').catch(()=>({}))]).then(([d,b])=>{
+ data=d;brief=b;connect();
  if(data.time)try{localStorage.setItem('peak.cache',JSON.stringify(data))}catch{}
- if(page==='discover')list();
+ if(page==='discover')list();else if(page==='mine')mine();
 });
 })();

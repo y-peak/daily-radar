@@ -21,3 +21,13 @@ Android 1.8 WebView 与浏览器共用网页。前端见 radar/templates/base.ht
 - `peak.growth.v1` 单独保存本机选书、状态、想法和实践记录。阅读器仍使用原来的阅读进度、书签和笔记键。清数据、换设备或不同浏览器之间不自动同步。
 - 本机定时任务模板在 `deploy/com.ypeak.radar-reading.plist`，安装于 ~/Library/LaunchAgents，跟随 Mac 本地时间，依赖登录和通知权限。只发选书提示，兴趣在 App 里选择。用 `launchctl print gui/$(id -u)/com.ypeak.radar-reading` 检查，停用时用 `launchctl bootout gui/$(id -u)/com.ypeak.radar-reading` 并移出 LaunchAgents。
 - 在测试副本运行 `python -m radar run reader` 与 `python -m radar build`，用本地 HTTP 服务提供 public，再用安装了 Playwright 和 Chrome 的环境执行 `node tools/growth_probe.cjs http://127.0.0.1:18191`。探针仅使用隔离浏览器数据，模拟网络故障与安卓桥。
+
+## 发现页的工具说明
+
+`../github-weekly/publish_mac.py` 从 Mac 通过 SSH 标准输入将榜单和公开说明元数据交给 `python -m radar.discovery`，由服务器载入原有模型环境。Mac 负责匹配本地公开提交里的 README、SKILL.md 和清单文件名。服务器直接用 Flash 非思考模式生成一句话用途、示例、条件和分类，不部署新接口。原 GitHub 日榜深读、新闻及简报沿用原有模型配置。
+
+- `/api/rankings` 保留 time 和 boards，另有 mcps、按条目完整 URL 索引的 insights 和 analysis。排名、分析时间、来源版本分别记录。对照具体提交校对的文案仅在版本相符时覆盖。技能独立网站条目需核对作者与权限。精选依据周榜的用途分类及 MCP 条目去重选取，不读取个人笔记。
+- 来源文字仅供本次分析，模型缓存 `data/.discovery-cache.json` 只留结果。模型、提示、源 URL、公开说明等决定缓存键。变更星数不触发重算。缺资料时允许缺项，失败时优先保留上次说明并标记。MCP 精选的旧记录最多保留 7 天。发布靠同目录原子替换 rankings.json。
+- `data/.discovery-costs.json` 记录按北京时间归月的请求及输入输出。仅发现页批处理按 30 元/月估算上限控制，当前按每百万输入 2 元、输出 8 元计，超时预留金额不释放。实际以服务商账单为准，价格变化需更新费率。预览模式也会计费和写缓存，RADAR_DISCOVERY_LIMIT=0 可只用已有缓存。
+- 工具加入实践使用本机 `peak.trials.v1`，移出不影响收藏。项目已归档只代表 Mac 有该仓库。MCP 仅展示注册信息，不连接或授权。
+- 离线测试 `python -m unittest tools.test_discovery`。在隔离测试站使用 `node tools/discovery_probe.cjs http://127.0.0.1:18192 /path/to/rankings.json` 检验已生成完整说明的快照，勿提交实际快照。

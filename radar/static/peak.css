@@ -137,3 +137,26 @@ body.peak{--bg:#f6f6f0;--surface:#fff;--surface-2:#f0f2ed;--surface-3:#e7ebe4;--
   #peak-app .lead h2{font-size:21px}
   .peak .topbar-right{gap:1px}
 }
+
+/* 发现页先读功能，按需查看依据和同仓技能。 */
+#peak-app .tool-search{display:flex;gap:9px;margin-bottom:10px}
+#peak-app .tool-search select{background:var(--surface);color:var(--brand);border:1px solid var(--border);border-radius:12px;padding:0 9px;min-width:103px;font:inherit}
+#peak-app .tool-card{padding:11px 17px 2px}
+#peak-app .tool-card+.tool-card{border-top:1px solid var(--border)}
+#peak-app .tool-card .lineup{justify-content:flex-start;gap:5px}
+#peak-app .tool-card .lineup small{font-weight:650;color:var(--brand)}
+#peak-app .tool-card .mark{margin-left:auto}
+#peak-app .tool-card h3{font-size:18px;margin-top:4px}
+#peak-app .tool-card .purpose{color:var(--text);font-size:16px;line-height:1.68;margin:7px 0}
+#peak-app .tool-card summary{color:var(--brand);font-weight:550;font-size:14px}
+#peak-app .tool-card details[open]{padding-bottom:10px}
+#peak-app .tool-card details p{margin:0 0 10px}
+#peak-app .tool-card b{display:block;font-size:13px;color:var(--text)}
+#peak-app .tool-card .basis{font-size:12px}
+#peak-app .tool-links{display:flex;align-items:center;flex-wrap:wrap;gap:4px 15px}
+#peak-app .tool-links button,#peak-app .tool-links a,#peak-app [data-untry]{font-size:14px;color:var(--brand);padding:0;min-height:44px;font-weight:600}
+#peak-app .tool-links a.ext,#peak-app .relative-tool a.ext{border:0}
+#peak-app .tool-links a.ext::after,#peak-app .relative-tool a.ext::after{content:none}
+#peak-app .relative-tool{padding:6px 13px;background:var(--surface-2);border-radius:12px;margin:6px 0}
+#peak-app .relative-tool a.ext{display:inline-flex;min-height:44px;align-items:center}
+#peak-app .tool-card .picked-example{border-left:3px solid var(--brand);padding-left:12px;margin-bottom:9px}
