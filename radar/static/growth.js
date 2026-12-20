@@ -1,0 +1,196 @@
+// 本地选书与实践。只写独立的 growth 键，不修改阅读器或 Android 规划。
+(() => {
+  'use strict';
+  const root = document.querySelector('#peak-app, #growth-shelf');
+  if (!root) return;
+  const shelf = root.id === 'growth-shelf';
+  const key = 'peak.growth.v1';
+  const topics = Object.keys(window.readingList);
+  const books = topics.flatMap(topic => window.readingList[topic].map(
+    ([title,author,summary,task,slug]) => ({topic,title,author,summary,task,slug})));
+  const find = title => books.find(b => b.title === title);
+  const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const statuses = ['想读','在读','读完','暂时搁置','不感兴趣'];
+  const prompts = [
+    ['产品观察','你最近一次放弃使用某个工具，卡在了哪一步？','请一个朋友试用你的作品，先不解释，记录他的第一次停顿。'],
+    ['商业思考','如果你的工具明天开始收费，谁会愿意续费？','找一款你持续付费的产品，写下你舍不得放弃的一个具体场景。'],
+    ['写作与表达','拿掉人物的台词，观众还能看懂他的动机吗？','用三个动作表现一个人有事隐瞒，试着拍成十秒短片。'],
+    ['独立判断','有什么证据出现时，你会改变最近的一个决定？','为当前最想做的项目写一条可能让你放弃它的证据。'],
+    ['技术实践','哪一步让你每次创作都要反复返工？','先计时，再尝试用一个小脚本省掉这一步，比较前后差别。'],
+    ['视觉观察','昨天看过的画面里，你还记得什么？','选一张喜欢的海报，遮住文字，画出最显眼的三个形状。'],
+    ['理解他人','最近一次有人不同意你，他在担心什么？','从对方视角重述一个分歧，找他确认你理解得是否准确。']
+  ];
+  // 按北京时间周日 20:00 换周。月度只统计手动标为读完的书。
+  function period() {
+    const day = 86400000;
+    const now = new Date(Date.now() + 8*3600000);
+    const shifted = new Date(+now - 20*3600000);
+    const sunday = new Date(+shifted - shifted.getUTCDay()*day);
+    return {week:sunday.toISOString().slice(0,10), month:now.toISOString().slice(0,7),
+      today:now.toISOString().slice(0,10), seed:Math.floor(+sunday/(7*day))};
+  }
+  function load() {
+    try { return JSON.parse(localStorage.getItem(key)) || {}; }
+    catch { return null; }
+  }
+  function update(change) {
+    const data = load();
+    try {
+      if (!data) throw Error();
+      change(data);
+      localStorage.setItem(key, JSON.stringify(data));
+      return true;
+    } catch {
+      alert('本机未能保存，请检查存储权限和剩余空间。');
+      return false;
+    }
+  }
+  let ctx, state, records, current, picked, done, exercise, batch = 0;
+  function refresh() {
+    ctx = period();
+    state = load() || {};
+    records = state.books || {};
+    current = state.weeks?.[ctx.week] || {};
+    picked = find(current.title);
+    done = books.filter(b => records[b.title]?.finished?.startsWith(ctx.month));
+    exercise = picked?.task || prompts[ctx.seed % prompts.length][2];
+  }
+  function source(b) {
+    return b.slug ? '<a class="source" href="/reader/'+b.slug+'/">站内阅读 →</a>' :
+      '<a class="source" target="_blank" rel="noreferrer" href="https://weread.qq.com/web/search/books?keyword='+encodeURIComponent(b.title)+'">微信读书搜书 ↗</a>';
+  }
+  function goal() {
+    return '<a class="goal" href="/reader/#growth-shelf">本月读完 <strong>'+done.length+'</strong> / 3 本</a>';
+  }
+  function hero() {
+    const title = picked ? picked.title : current.skip ? '这周按自己的节奏读' : '这周想读点什么？';
+    const sub = picked ? picked.topic+' · '+records[picked.title]?.status : current.skip ?
+      '可以继续手头的书，随时回来选。' : '选一个感兴趣的方向，先看看三本书。';
+    return '<section class="lead"><div class="kicker">每周选书　/　周日更新</div>'+
+      '<h2>'+esc(title)+'</h2><p>'+esc(sub)+'</p>'+
+      '<a href="/#choose" class="cta">'+(picked?'查看本周选择':current.skip?'重新选书':'选择方向')+'　→</a>'+
+      '<img class="growth-art" alt="" src="/static/sprout.svg"></section>';
+  }
+  function home(resume) {
+    refresh();
+    const [topic, question] = prompts[new Date(ctx.today).getUTCDay()];
+    return '<div class="lineup"><h1>我的成长</h1>'+goal()+'</div>'+hero()+
+      '<div class="split"><section><div class="heading lineup"><h2>阅读</h2><a href="/reader/">我的书房 →</a></div>'+
+      (picked?'<div class="sheet inset"><small>本周选读 · '+picked.author+'</small><h3>'+picked.title+'</h3>'+source(picked)+'</div>':'')+
+      (resume || (!picked?'<a class="sheet inset bookbit" href="/reader/"><span class="spine">AI</span><div class="grow"><small>站内书架</small><h3>AI Agent 与 AI Infra</h3></div>→</a>':''))+
+      '</section><section><div class="heading lineup"><h2>今日一问</h2><small>'+topic+'</small></div>'+
+      '<div class="sheet inset"><h3>'+question+'</h3>'+note('day.'+ctx.today,'写下今天的想法')+'</div></section></div>'+
+      '<div class="heading lineup"><h2>本周实践</h2><a href="/#practice">去记录 →</a></div>'+
+      '<a class="sheet inset bookbit" href="/#practice">'+exercise+'</a>';
+  }
+  function note(id,label) {
+    return '<textarea rows="2" data-note="'+esc(id)+'" aria-label="'+label+'" placeholder="'+label+' · 本机自动保存">'+esc(state.notes?.[id])+'</textarea>';
+  }
+  function practice() {
+    refresh();
+    const history = Object.entries(state.notes || {}).filter(([id,v])=>v.trim() && id!=='week.'+ctx.week)
+      .sort(([a],[b])=>b.slice(5).localeCompare(a.slice(5)));
+    return '<div class="lineup"><h1>实践</h1><small>仅保存在此设备</small></div>'+
+      '<div class="sheet inset stack"><small>'+ctx.week+' 起 · '+(picked?picked.title:'本周练习')+'</small><h2>'+exercise+'</h2>'+
+      note('week.'+ctx.week,'记录尝试、反馈和下一步')+'</div>'+
+      '<h2 class="heading">想法与复盘</h2><div class="sheet inset">'+(history.map(([id,v])=>
+        '<details><summary>'+esc(id.slice(5))+' · '+(id.startsWith('day')?'今日一问':id.startsWith('book')?'读书笔记':'本周实践')+'</summary>'+
+        '<p class="entry">'+esc(v)+'</p></details>').join('')||'<small>写过的每日想法、读书笔记和往期实践会留在这里。</small>')+'</div>';
+  }
+  const action = (op, label, b, cls='') => '<button class="'+cls+'" data-growth="'+op+'" data-title="'+esc(b?.title)+'">'+label+'</button>';
+  function card(b, candidate=false) {
+    const rec = records[b.title] || {};
+    return '<article class="selection"><small>'+b.topic+' · '+b.author+'</small><h3>'+b.title+'</h3>'+
+      '<p>'+b.summary+'</p><p class="try">试一试　'+b.task+'</p>'+source(b)+
+      (candidate ? '<div class="actions">'+action('pick',picked?'换成这本':'本周读它',b,'primary-pick')+
+        (rec.status ? '<small>'+rec.status+'</small>':action('later','想读',b))+action('hide','不感兴趣',b)+'</div>' :
+        '<div class="actions"><label>状态 <select aria-label="'+b.title+'阅读状态" data-status="'+b.title+'">'+
+        statuses.map(s=>'<option'+(s===rec.status?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+
+        (b!==picked && rec.status!=='读完'?action('pick',picked?'换成这本':'本周读它',b):'')+
+        '</div><details><summary>读书笔记'+(state.notes?.['book.'+b.title]?' · 已记录':'')+'</summary>'+
+        note('book.'+b.title,'哪个观点改变了你的想法？')+'</details>')+'</article>';
+  }
+  function choose(index) {
+    refresh();
+    const topic = topics[index];
+    const mixed = index==='mix';
+    const intro = '<div class="lineup"><h1>每周选书</h1><a class="source" href="/reader/">书房 →</a></div>';
+    if (!topic && !mixed) {
+      return intro+(picked?'<h2 class="heading">本周选读</h2>'+card(picked):'')+
+        '<h2 class="heading">'+(picked?'想换个方向？':'这周对什么感兴趣？')+'</h2>'+
+        '<p>每周日 20:00 更新。每周选 0～1 本，每月目标 3 本。</p>'+
+        '<div class="topics">'+topics.map((t,i)=>'<a href="/#pick/'+i+'">'+t+' <span>↗</span></a>').join('')+
+        '<a href="/#pick/mix">跨领域看看 <span>↗</span></a></div>'+
+        '<div class="actions">'+action('skip',picked?'本周先不选，保留书架记录':'这周先跳过')+'<a href="/reader/">回书房继续读 →</a></div>';
+    }
+    const pool = books.filter(b=> b!==picked && (mixed||b.topic===topic) &&
+      !['不感兴趣','读完','在读','暂时搁置'].includes(records[b.title]?.status));
+    const offset = (ctx.seed+batch*3)%Math.max(1,pool.length);
+    const ordered = pool.slice(offset).concat(pool.slice(0,offset));
+    const candidates = (mixed ? ordered.filter((b,i)=>ordered.findIndex(x=>x.topic===b.topic)===i) : ordered).slice(0,3);
+    return intro+'<div class="lineup heading"><h2>'+(topic||'跨领域')+'</h2><a href="/#choose">换个方向</a></div>'+
+      '<p>站外书目提供导读和搜索入口，版本与可读范围以平台为准。</p>'+
+      (picked?'<p>改选后，《'+picked.title+'》仍保留在书房。</p>':'')+
+      '<div class="picks">'+(candidates.map(b=>card(b,true)).join('')||'<p>这个方向暂时没有新候选，可到书房调整阅读状态。</p>')+'</div>'+
+      '<div class="actions">'+(pool.length>3?action('batch','换一批'):'')+action('skip','这周先跳过')+'</div>';
+  }
+  function library() {
+    refresh();
+    const saved = books.filter(b=>records[b.title]);
+    root.innerHTML = '<div class="lineup"><h1>我的书房</h1>'+goal()+'</div>'+
+      '<a class="selection prompt" href="/#choose"><small>每周选书</small><h3>'+(picked?picked.title:current.skip?'本周已跳过，重新选择':'从感兴趣的方向开始')+'　→</h3></a>'+
+      (saved.length?'<h2 class="heading">我的书单</h2>'+statuses.map(s=>{
+        const group = saved.filter(b=>records[b.title].status===s);
+        return group.length?'<details class="group" '+(s==='在读'?'open':'')+'><summary>'+s+' · '+group.length+'</summary>'+
+          group.map(b=>card(b)).join('')+'</details>':'';
+      }).join(''):'')+'<p>仅手动标为「读完」的书计入本月，选书和笔记保存在此设备。</p>';
+  }
+  function redraw() {
+    if (shelf) library();
+    else root.innerHTML = choose(location.hash.split('/')[1]);
+  }
+  function status(data,b,value) {
+    data.books ||= {};
+    const old = data.books[b.title];
+    data.books[b.title] = {status:value, finished:value==='读完' ? old?.finished || ctx.today : null};
+    if (value==='不感兴趣' && data.weeks?.[ctx.week]?.title===b.title) delete data.weeks[ctx.week];
+  }
+  root.addEventListener('input',e=>{
+    const id = e.target.dataset.note;
+    if (!id) return;
+    const ok = update(data=>{data.notes ||= {}; data.notes[id] = e.target.value;});
+    if (ok) state = load();
+  });
+  root.addEventListener('change',e=>{
+    const b = find(e.target.dataset.status);
+    if (!b) return;
+    refresh();
+    update(data=>status(data,b,e.target.value));
+    redraw();
+  });
+  root.addEventListener('click',e=>{
+    const btn = e.target.closest('[data-growth]');
+    if (!btn) return;
+    const op = btn.dataset.growth, b = find(btn.dataset.title);
+    refresh();
+    if (op==='batch') { batch++; redraw(); scrollTo(0,0); return; }
+    if (!update(data=>{
+      data.weeks ||= {};
+      if (op==='skip') data.weeks[ctx.week] = {skip:true};
+      if (op==='pick') {
+        data.weeks[ctx.week] = {title:b.title};
+        status(data,b,'在读');
+      }
+      if (op==='later' || op==='hide') status(data,b,op==='later'?'想读':'不感兴趣');
+    })) return;
+    if (op==='skip' || op==='pick') location.href = op==='skip'?'/#today':'/#choose';
+    if (shelf || location.hash==='#choose' || op==='later' || op==='hide') redraw();
+    if (op==='pick') scrollTo(0,0);
+  });
+  if (shelf) {
+    library();
+    window.addEventListener('pageshow', e=>{if (e.persisted) library();});
+    window.addEventListener('storage',e=>{if (e.key===key) library();});
+  }
+  window.peakGrowth = {home, choose, practice, period};
+})();

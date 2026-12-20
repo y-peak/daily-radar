@@ -76,7 +76,7 @@ def _toc_cap(headings: list[dict]) -> list[dict]:
 class Reader(Module):
     name = "reader"
     title = "读书"
-    subtitle = "两本开源书，正文与插图都在本地，断网也能读"
+    subtitle = "每周选书、个人书单与站内技术书"
     order = 30
     schedule = "内容随书稿更新（按 commit 钉死）"
 

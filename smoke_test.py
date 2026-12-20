@@ -426,10 +426,10 @@ else:
         check("首页含脚本", lambda: has("app.js?v=", home))
         check("首页含指纹 meta", lambda: has('name="radar-fingerprint"', home))
         check("首页含 body 指纹", lambda: has("data-fingerprint=", home))
-        check("首页含顶栏导航", lambda: has('class="tabs"', home))
-        check("首页含底栏导航", lambda: has('class="bottom-nav"', home))
+        check("首页加载成长和选书", lambda: has("growth.js?v=", home) and has("reading-list.js?v=", home))
+        check("首页含底栏导航", lambda: has('id="peak-nav"', home))
         # ⭐ 2026-09-20 重设计：底栏用 SVG 图标（不是 emoji 字符）
-        check("底栏图标用 SVG", lambda: 'class="bn-item' in home
+        check("底栏图标用 SVG", lambda: 'id="peak-nav"' in home
               and home.count('<svg viewBox="0 0 24 24"') >= 3)
         # 手机上把网页变成真 App 的入口（页脚链接，指向 latest.apk）——
         # 链接丢了的话用户在站上就再也找不到安装包了
@@ -449,13 +449,12 @@ else:
         # 趋势迷你线 / 区域填充
         check("首页有迷你 SVG 折线", lambda: has('<svg class="sparkline-thumb"', home))
         check("首页 trend area 是闭合多边形", lambda: has('fill-opacity="0.12"', home))
-        # 顶部 brand.dot（必须用 inline SVG 不用 emoji）
-        check("首页 brand 用品牌色 dot", lambda: has('class="brand-dot"', home))
+        check("首页与 PWA 共用品牌图标", lambda: has('/static/icons/icon-192.png', home))
 
         gh_html = (pub / "github_trending" / "index.html").read_text(encoding="utf-8")
         for needle in ("vllm-project/vllm", "A high-throughput", "AI / 大模型",
                        "已归档", "已 200 天无提交", "1,234", "140.82.112.4",
-                       "完整报告", 'class="tabs"', "datebar", "最新"):
+                       "完整报告", 'data-tab="discover" href="/#discover" class="selected"', "datebar", "最新"):
             check(f"榜单页含 {needle}", (lambda n: (lambda: has(n, gh_html)))(needle))
 
         mf_html = (pub / "market_flow" / "index.html").read_text(encoding="utf-8")
@@ -538,15 +537,16 @@ else:
         # ----------------------------------------- 交互层（本次新增）
         # 模板产物里要能验出新交互组件的真存在；CSS/JS 里要能验出关键实现段。
         # 漏写一段 → 页面不会报错，只会"少一个手指能按下去的地方"，故全验。
-        for needle in ('id="pull-indicator"', 'id="share-btn"', 'class="bottom-nav"',
-                       'class="bn-item active"', 'id="install-banner"'):
+        for needle in ('id="pull-indicator"', 'id="share-btn"', 'id="peak-nav"',
+                       'data-tab="today" href="/" class="selected"', 'id="install-banner"'):
             check(f"base 含 {needle}", (lambda n: (lambda: has(n, home)))(needle))
-        # 底栏 = 总览 + 各启用模块。数量从注册表 + config 推出来，不写魔数。
-        _nav_mods = [n for n in found if cfg.module_cfg(n).get("enabled", True)]
-        check("底栏 = 总览 + 各模块", lambda: eq(
-            home.count('class="bn-item'), 1 + len(_nav_mods)))
-        check("底栏含每个启用模块", lambda: eq(
-            all(f"/{n}/" in home for n in _nav_mods), True))
+        check("底栏含五个主要入口且顺序正确", lambda: eq(
+            re.findall(r'<a data-tab="([^"]+)"', home),
+            ["today", "discover", "reader", "practice", "mine"]))
+        check("底栏用可访问的 SVG 导航", lambda: eq(
+            home.split('<nav id="peak-nav"', 1)[1].split('</nav>')[0].count('<svg '), 5))
+        check("无脚本时仍可访问启用模块", lambda: eq(
+            all(f"/{n}/" in home for n in found if cfg.module_cfg(n).get("enabled", True)), True))
         # 安装横幅只在首页出（active=None 时），模块页不该出现
         check("install-banner 不在模块页", lambda: eq(
             'id="install-banner"' in mf_html or 'id="install-banner"' in gh_html, False))
@@ -1899,7 +1899,7 @@ try:
             and _html.count('<figcaption>') > 0, True))
         _pmiss = [m.group(1) for m in
                   re.finditer(r'<img [^>]*src="(/static/[^"]+)"', _html)
-                  if not (ROOT / "public" / m.group(1).lstrip("/")).is_file()]
+                  if not (ROOT / "public" / m.group(1).split("?", 1)[0].lstrip("/")).is_file()]
         check("产物里的插图文件都存在", lambda: eq(_pmiss[:5], []))
     else:
         print("  [skip] 还没有 public/reader，跳过产物检查（先跑 python -m radar build）")
@@ -3513,19 +3513,11 @@ try:
     check("config 含 per_channel", lambda: eq(cfg.module_cfg("news").get("per_channel"), 30))
     check("⭐ config 含 unclassified_limit（未归类必须有个小上限）",
           lambda: eq(cfg.module_cfg("news").get("unclassified_limit"), 8))
-    # 顶栏/底栏都是按模块清单**循环**生成的（`href="/{{ item.name }}/"`），
-    # 所以 base.html 里查不到字面量 `/news/` —— 要查的是"news 有图标分支"，
-    # 字面链接则由下面渲染出来的产物页去证明。
-    _base20 = (ROOT / "radar" / "templates" / "base.html").read_text(encoding="utf-8")
-    check("底栏给 news 配了图标分支（否则会掉进通用方格）",
-          lambda: has("item.name == 'news'", _base20))
-    check("导航循环按模块清单生成（不是写死的链接）",
-          lambda: has('href="/{{ item.name }}/"', _base20))
     if HAVE_JINJA:
-        check("产物底栏里有 /news/ 入口",
-              lambda: has('href="/news/"',
-                          (_d20 / "public" / "news" / "index.html").read_text(
-                              encoding="utf-8")))
+        check("新闻页选中发现", lambda: has('data-tab="discover" href="/#discover" class="selected"',
+              _np20.read_text(encoding="utf-8")))
+        check("发现中保留新闻入口", lambda: has('href="/news/"',
+              (_d20 / "public/static/peak.js").read_text(encoding="utf-8")))
     check("store 给 news 算首页 hero",
           lambda: has('elif name == "news"',
                       (ROOT / "radar" / "core" / "store.py").read_text(encoding="utf-8")))

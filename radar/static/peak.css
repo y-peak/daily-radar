@@ -80,3 +80,60 @@ body.peak{--bg:#f6f6f0;--surface:#fff;--surface-2:#f0f2ed;--surface-3:#e7ebe4;--
 .peak .shelf{margin-top:16px}
 .peak .shelf-total{font-size:12px}
 .peak .topbar{z-index:40}
+
+/* 成长、选书和书房共用同一套触控与排版规则。 */
+.peak .topbar .icon-btn{width:44px;height:44px}
+.peak .brand img{border-radius:7px}
+#peak-nav a{min-height:48px;align-content:center;border-radius:13px}
+#peak-nav a.selected{background:var(--brand-dim)}
+#peak-nav a.selected svg{fill:none;stroke-width:2}
+.peak :is(a,button,summary,select,textarea):focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.peak :is(button,a,summary):active{opacity:.74}
+#peak-app .lead{display:block;padding:24px}
+#peak-app .lead h2{max-width:65%;font-size:clamp(23px,4vw,30px)}
+#peak-app .lead p{display:block;max-width:62%;line-height:1.6}
+#peak-app .growth-art{position:absolute;width:min(38%,240px);top:50%;right:2%;transform:translateY(-50%);z-index:-1}
+#peak-app .cta{min-height:44px;padding:12px 18px;line-height:20px;margin-top:16px}
+#peak-app .bookbit{margin-top:12px}
+#peak-app .goal,#growth-shelf .goal{font-size:13px;color:var(--text-dim);display:inline-flex;align-items:center;gap:4px;min-height:44px}
+.goal strong{color:var(--brand);font-size:20px}
+#peak-app .split{grid-template-columns:repeat(2,minmax(0,1fr))}
+#peak-app .chipsx button,#peak-app .mark,#peak-app .lineup a,#peak-app summary,.pk-read button,.pk-read summary{min-height:44px;min-width:44px;align-content:center}
+#peak-app .lineup a{display:inline-flex;align-items:center}
+#peak-app .heading{margin:16px 0 7px}
+#peak-app .source,#growth-shelf .source,#peak-app .actions a{color:var(--brand);display:inline-flex;align-items:center;font-weight:600;font-size:14px;min-height:44px}
+#peak-app .topics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0}
+#peak-app .topics a{display:flex;align-items:center;justify-content:space-between;background:var(--surface);padding:17px 14px;border-radius:15px;border:1px solid var(--border);font-weight:600}
+#peak-app .topics span{color:var(--brand)}
+#peak-app .topics a:last-child,.peak .selection.prompt{background:var(--brand-dim);color:var(--brand-deep)}
+#growth-shelf{font-size:15px;line-height:1.6;margin-bottom:22px;scroll-margin-top:75px}
+#growth-shelf .lineup{display:flex;align-items:center;justify-content:space-between}
+#growth-shelf :is(h1,h2,h3,p){margin:0}
+#growth-shelf h1{font-size:26px}
+#growth-shelf h2{font-size:19px;margin:18px 0 8px}
+#growth-shelf h3{font-size:17px}
+#growth-shelf p{color:var(--text-dim);margin-top:8px;font-size:14px}
+#growth-shelf .group{border-bottom:1px solid var(--border)}
+#growth-shelf summary{font-weight:600;cursor:pointer;min-height:48px;padding:12px 0}
+.peak .selection{display:block;background:var(--surface);border:1px solid var(--border);border-radius:17px;padding:17px;margin:12px 0;overflow-wrap:anywhere}
+.peak .selection small{color:var(--text-dim);font-size:13px}
+.peak #peak-app .selection h3,#growth-shelf .selection h3{margin-top:6px;font-size:19px}
+.peak #peak-app .selection .try,#growth-shelf .selection .try{color:var(--brand-deep);margin-top:10px}
+.peak .actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#peak-app .actions button,#growth-shelf .actions button,.peak .actions select{background:var(--surface-2);border-radius:12px;padding:10px 12px;min-height:44px;font-size:14px;font-weight:600;border:0;color:var(--brand);cursor:pointer}
+#peak-app .actions .primary-pick{background:var(--ink);color:var(--lime)}
+.peak textarea[data-note]{width:100%;display:block;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font:inherit;font-size:16px;border-radius:12px;line-height:1.55;padding:12px;resize:vertical;margin-top:10px;scroll-margin-bottom:112px}
+.peak .entry{white-space:pre-wrap}
+#peak-app .stack .ext{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:15px;border-bottom:1px solid var(--border)}
+#peak-app .stack .ext::after{content:'›';font-size:21px}
+@media(min-width:760px){
+  #peak-app .picks{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #peak-app .topics{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #peak-app .growth-art{right:8%}
+}
+@media(max-width:375px){
+  #peak-app .topics a{padding:15px 9px;font-size:14px}
+  #peak-app .lead{padding:18px}
+  #peak-app .lead h2{font-size:21px}
+  .peak .topbar-right{gap:1px}
+}

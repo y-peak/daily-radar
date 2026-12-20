@@ -193,6 +193,11 @@
   }
 
   function requestRefresh() {
+    // 成长与书房只重新载入当前页面，避免为了刷新书单触发全站采集。
+    if (document.getElementById("peak-app") || document.querySelector('[data-tab="reader"].selected')) {
+      location.reload();
+      return;
+    }
     if (polling) return;
     polling = true;
     refreshRequested = true;
@@ -668,10 +673,22 @@
     /* ---------------- 自动更新开关 ---------------- */
     if (sw) {
       var on = false;
-      try { on = !!native.getAutoUpdate(); } catch (e) {}
+      try { on = !!native.getAutoUpdate(); } catch (e) {
+        sw.disabled = true;
+        sw.indeterminate = true;
+        sw.closest(".set-row").querySelector(".set-desc").textContent = "暂时无法读取开关状态，请重新打开设置。";
+      }
       sw.checked = on;
       sw.addEventListener("change", function () {
-        try { native.setAutoUpdate(sw.checked); } catch (e) {}
+        try {
+          native.setAutoUpdate(sw.checked);
+          on = !!native.getAutoUpdate();
+          if (on !== sw.checked) throw Error();
+        } catch (e) {
+          sw.checked = on;
+          say("未能确认自动更新设置，请重新打开检查。", "is-warn");
+          return;
+        }
         vibrate(sw.checked ? 12 : 6);
         say(sw.checked
           ? "已开启：以后发现新版本会自动下载并调起安装。"
@@ -718,20 +735,24 @@
       return newer;
     }
 
+    var checkId = 0;
     function refresh() {
+      var id = ++checkId;
+      if (dlBtn) dlBtn.hidden = true;
       say("正在检查…", "is-busy");
       /* 走 WebView 自己的 Cookie 鉴权，不用再带 ?t= */
       fetch("/api/app", { headers: { "Accept": "application/json" }, cache: "no-store" })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (o) {
-          if (!o) { say("检查失败，请检查网络后重试", "is-warn"); return; }
+          if (id !== checkId) return;
+          if (!curCode || !o || !(o.versionCode > 0)) { say("检查失败，请检查网络后重试", "is-warn"); return; }
           var newer = paintLatest(o);
           say(newer
             ? ("有新版本 v" + (o.versionName || o.versionCode) + "，可以下载安装")
             : "已是最新版本",
             newer ? "is-busy" : "is-ok");
         })
-        .catch(function () { say("检查失败，请检查网络后重试", "is-warn"); });
+        .catch(function () { if (id === checkId) say("检查失败，请检查网络后重试", "is-warn"); });
     }
     refresh();
 
@@ -1508,9 +1529,7 @@
       }, 220);
     }
 
-    /* 入口在浏览器里也显示：点开能看到"只在 App 里可用"，
-       比一个凭空消失的图标更好懂（设置页的入口也是这个取向）。 */
-    btn.hidden = false;
+    btn.hidden = !native;
     btn.addEventListener("click", function () {
       if (isOpen()) close(); else open();
     });

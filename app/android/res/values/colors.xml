@@ -4,8 +4,8 @@
   这样启动瞬间的底色和页面底色一致，不会闪一下白或黑。
 -->
 <resources>
-    <color name="brand">#1f6feb</color>
-    <color name="brand_bg">#f6f7f9</color>
-    <color name="brand_text">#1f2328</color>
-    <color name="ic_launcher_background">#1f6feb</color>
+    <color name="brand">#103c35</color>
+    <color name="brand_bg">#f6f6f0</color>
+    <color name="brand_text">#192e2b</color>
+    <color name="ic_launcher_background">#103c35</color>
 </resources>

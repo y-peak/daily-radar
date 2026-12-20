@@ -8,7 +8,7 @@
 //   ③ 关掉再打开，内容**还在**（这是"真的存住了"唯一的证据）
 //   ④ 存**失败**时页面上看得见 —— 这是本项目最在意的一条
 //   ⑤ 删除的撤销真的能把东西放回去
-//   ⑥ 浏览器里（没有桥）**不放假输入框**，只给说明
+//   ⑥ 浏览器里（没有桥）隐藏原生规划入口和输入框
 //   ⑦ 用户输入不会被当成 HTML 执行（textContent 而不是 innerHTML）
 //
 // 用法：bash tools/run_ui_probe.sh tools/plans_probe.mjs
@@ -214,7 +214,9 @@ await sleep(300);
 check("提交表单没有让页面跳走（preventDefault 生效）", (await evalJs(`location.href`)) === urlBefore);
 check("列表出现 1 条", await evalJs(`document.querySelectorAll('#plan-list .plan-item').length === 1`));
 check("标题正确", await evalJs(`document.querySelector('#plan-list .plan-t').textContent === '读完 vLLM Scheduler 源码'`));
-check("日期渲染成 MM-DD", await evalJs(`document.querySelector('#plan-list .plan-date').textContent === '10-01'`));
+check("日期及逾期标记与本地日历一致", await evalJs(`
+  document.querySelector('#plan-list .plan-date').textContent ===
+    (new Date() >= new Date(2026, 9, 2) ? '逾期 10-01' : '10-01')`));
 check("备注渲染出来了", await evalJs(`document.querySelector('#plan-list .plan-memo').textContent === 'M1-W1'`));
 check("空态收起了", await evalJs(`document.getElementById('plan-empty').hidden === true`));
 check("计数正确", await evalJs(`document.getElementById('plan-count').textContent === '未完成 1 · 已完成 0'`));
@@ -480,12 +482,9 @@ pageErrors.length = 0;
 await send("Page.addScriptToEvaluateOnNewDocument", { source: NO_BRIDGE });
 await goto("/");
 
-check("浏览器里入口**仍然显示**（好让人知道 App 里有这个功能）", await evalJs(`!document.getElementById('plans-btn').hidden`));
-await evalJs(`document.getElementById('plans-btn').click()`);
-await sleep(400);
-check("打开后显示浏览器说明卡", await evalJs(`document.getElementById('plans-web').hidden === false`));
-check("说明卡文案明确说只在 App 内可用", await evalJs(
-  `document.getElementById('plans-web').textContent.indexOf('只在安卓 App 里可用') >= 0`));
+check("浏览器隐藏仅安卓可用的规划入口", await evalJs(
+  "document.getElementById('plans-btn').getClientRects().length === 0"));
+check("浏览器不弹出原生规划面板", await evalJs("document.getElementById('plans-modal').hidden"));
 check("**不显示** App 分支（没有假输入框）", await evalJs(`document.getElementById('plans-app').hidden === true`));
 check("提醒状态行在浏览器里也不出现（网页端没有提醒这回事）",
   await evalJs(`document.getElementById('plan-remind').hidden === true`));

@@ -6,7 +6,7 @@
 「manifest 里至少有 192x192 和 512x512 两个图标」。之前 manifest 里写的是
 `"icons": []`，看着像 PWA，实际浏览器根本不给安装入口 —— 这是"app 装不上"的根因。
 
-图标设计：蓝色圆角方块 + 同心弧（雷达波）+ 中心点，和顶栏那个小圆点是同一套视觉。
+图标设计：深绿底上的雷达环和新芽，网页与 Android 共用。
 
     pip install pillow
     python tools/make_icons.py
@@ -23,9 +23,9 @@ from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parent.parent / "radar" / "static" / "icons"
 
-ACCENT = (31, 111, 235, 255)      # #1f6feb
-ACCENT_DARK = (17, 78, 176, 255)
-WHITE = (255, 255, 255, 255)
+ACCENT = (16, 60, 53, 255)
+LIME = (206, 244, 119, 255)
+WHITE = (239, 249, 220, 255)
 
 
 def draw_radar(size: int, padding_ratio: float = 0.0,
@@ -56,22 +56,24 @@ def draw_radar(size: int, padding_ratio: float = 0.0,
         scale = 1.0
 
     cx = cy = n / 2
-    # 同心弧：从右下往左上扫，像雷达
-    max_r = n * 0.46 * scale
-    for i, ratio in enumerate((1.0, 0.68)):
-        r = max_r * ratio
-        box = [cx - r, cy - r, cx + r, cy + r]
-        d.arc(box, start=200, end=340, fill=WHITE, width=max(2, int(n * 0.045)))
-        d.arc(box, start=20, end=160, fill=ACCENT_DARK, width=max(2, int(n * 0.045)))
-
-    # 中心点
-    r = n * 0.085 * scale
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=WHITE)
-
-    # 一道斜向"扫描线"，让图形不那么呆板
-    ang = math.radians(-45)
-    tip = (cx + math.cos(ang) * max_r * 0.92, cy + math.sin(ang) * max_r * 0.92)
-    d.line([cx, cy, tip[0], tip[1]], fill=WHITE, width=max(2, int(n * 0.03)))
+    # 留出右上方的扫描缺口，在中心长出两片新叶。
+    unit = n * scale / 100
+    r = 38 * unit
+    w = max(2, round(6*unit))
+    d.arc([cx-r, cy-r, cx+r, cy+r], 337, 281, fill=WHITE, width=w)
+    for angle in (337, 281):
+        x = cx + (r-w/2) * math.cos(math.radians(angle))
+        y = cy + (r-w/2) * math.sin(math.radians(angle))
+        d.ellipse((x-w/2, y-w/2, x+w/2, y+w/2), fill=WHITE)
+    d.line([cx,cy+18*unit,cx,cy], fill=LIME, width=w)
+    for x, y in ((-21, -12), (24, -26)):
+        # 两条二次贝塞尔围成叶片。
+        pts = []
+        for i in range(41):
+            t = i / 40
+            pts.append((cx+x*unit*t*t, cy+unit*(6+y*(2*t-t*t))))
+            pts.insert(0, (cx+x*unit*(2*t-t*t), cy+unit*(6+y*t*t)))
+        d.polygon(pts, fill=LIME)
 
     return img.resize((size, size), Image.LANCZOS)
 
