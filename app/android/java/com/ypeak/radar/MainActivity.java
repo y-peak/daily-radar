@@ -168,6 +168,7 @@ public class MainActivity extends Activity {
 
     /** 下载互斥。网页上的按钮和壳自己的自动检查是两个入口，不加锁会同时下两份。 */
     private volatile boolean downloading = false;
+    private boolean resumedOnce;
 
     /**
      * 已经下好、但还差"安装未知应用"权限的那个包。
@@ -353,7 +354,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        checkUpdate(false);
+                        checkUpdate(true);
                     }
                 });
             }
@@ -642,6 +643,7 @@ public class MainActivity extends Activity {
     }
 
     private void checkUpdate(final boolean manual, final boolean forceDownload) {
+        if (downloading) return;
         final boolean auto = autoUpdateEnabled();
         if (!manual) {
             // 只有自动触发才看间隔。主动模式跳过 —— 见上面注释。
@@ -682,6 +684,10 @@ public class MainActivity extends Activity {
                     }
                     final JSONObject o = new JSONObject(sb.toString());
                     final int code = o.optInt("versionCode", 0);
+                    if (code <= 0) {
+                        if (manual) toastLater(getString(R.string.update_check_failed));
+                        return;
+                    }
                     final String name = o.optString("versionName", "");
                     // 服务器会给**确定那个文件**的路径（形如 /dl/radar-1.5.apk）。
                     // 老服务器没有这个字段时是空串 → 下载时回落到 /app 别名。
@@ -706,7 +712,10 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (autoThisRun) {
+                            if (isFinishing() || isDestroyed() || downloading) return;
+                            if (forceDownload) {
+                                startDownload(code, shown, path, false);
+                            } else if (autoThisRun && autoUpdateEnabled()) {
                                 // 用户要的就是"不用管"：不弹窗，直接下。
                                 // 进度也不弹框 —— 冷启动时糊一个不能取消的进度框
                                 // 会把"打开看一眼"这件事挡住，得不偿失。
@@ -765,6 +774,7 @@ public class MainActivity extends Activity {
             return;
         }
         AlertDialog dlg = new AlertDialog.Builder(this)
+                .setIcon(R.mipmap.ic_launcher)
                 .setTitle(R.string.update_title)
                 .setMessage(getString(R.string.update_msg, shown, AppConfig.VERSION_NAME))
                 .setPositiveButton(R.string.update_now, new DialogInterface.OnClickListener() {
@@ -861,7 +871,7 @@ public class MainActivity extends Activity {
                     //    网络在半路断掉时，read() 可能正常返回 -1（EOF）而**不抛异常**，
                     //    于是我们手里就是一个截断的 APK。直接丢给安装器的话，
                     //    用户看到的是"解析包时出现问题"这种莫名其妙的错误。
-                    if (out.length() <= 0) {
+                    if (out.length() <= 0 || (total > 0 && out.length() != total)) {
                         failDownload();
                         return;
                     }
@@ -918,6 +928,7 @@ public class MainActivity extends Activity {
         box.addView(dlBar, lp);
 
         AlertDialog d = new AlertDialog.Builder(this)
+                .setIcon(R.mipmap.ic_launcher)
                 .setTitle(R.string.update_dl_title)
                 .setView(box)
                 .setCancelable(false)
@@ -1460,6 +1471,11 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        // 首次启动已在 onCreate 检查，之后回到前台沿用一小时检查间隔。
+        if (resumedOnce && autoUpdateEnabled() && pendingApk == null) {
+            checkUpdate(false);
+        }
+        resumedOnce = true;
         // 用户刚去系统设置里授权"安装未知应用"，现在回来了 —— 把之前下好的包接着装上。
         // 没有这一步的话，用户授完权会发现"什么都没发生"，还得自己再点一次下载，
         // 这正是这次要消灭的那种体验。

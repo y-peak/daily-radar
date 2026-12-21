@@ -70,9 +70,25 @@ assert.equal(new URL(url).hostname, '127.0.0.1');
     }
     await page.goto(url+'/settings/');
     assert.equal(await el('#set-native').isVisible(),false);
-    await page.addInitScript(()=>{let auto=false;window.RadarNative={versionName:()=>'1.8',versionCode:()=>9,getAutoUpdate:()=>auto,setAutoUpdate:b=>{auto=b},canInstall:()=>true};});
+    await page.addInitScript(()=>{
+      let auto=false;
+      window.checks=0;
+      window.RadarNative={versionName:()=>'1.8',versionCode:()=>9,getAutoUpdate:()=>auto,
+        setAutoUpdate:b=>{auto=b},canInstall:()=>true,checkForUpdate:()=>window.checks++};
+    });
     await page.goto(url+'/#mine');
-    await page.getByText(/自动更新已关/).click();
+    await page.getByText('未能检查，点此重试').waitFor();
+    await page.route('**/api/app',route=>route.fulfill({json:{versionCode:10,versionName:'1.9'}}));
+    await page.reload();
+    await page.getByText('可更新至 v1.9').waitFor();
+    assert.equal(await el('#peak-nav .has-update').getAttribute('data-tab'),'mine');
+    assert.equal(await page.evaluate(()=>window.checks),0);
+    await click('label[for=mine-auto]');
+    await page.waitForFunction(()=>window.checks===1);
+    assert.equal(await el('#mine-auto').isChecked(),true);
+    await click('label[for=mine-auto]');
+    assert.equal(await el('#mine-auto').isChecked(),false);
+    await click('.mine-version');
     await el('label[for=auto-update]').click();
     assert.equal(await page.evaluate(()=>RadarNative.getAutoUpdate()),true);
     assert.deepEqual(errors,[]);

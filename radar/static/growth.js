@@ -70,7 +70,8 @@
       '<a class="source" target="_blank" rel="noreferrer" href="https://weread.qq.com/web/search/books?keyword='+encodeURIComponent(b.title)+'">微信读书搜书 ↗</a>';
   }
   function goal() {
-    return '<a class="goal" href="/reader/#growth-shelf">本月读完 <strong>'+done.length+'</strong> / 3 本</a>';
+    const meter = [1,2,3].map(n=>'<i class="'+(done.length>=n?'filled':'')+'"></i>').join('');
+    return '<a class="goal" href="/reader/#growth-shelf"><span class="goal-meter" aria-hidden="true">'+meter+'</span>本月读完 <strong>'+done.length+'</strong> / 3 本</a>';
   }
   function hero() {
     const title = picked ? picked.title : current.skip ? '这周按自己的节奏读' : '这周想读点什么？';
@@ -79,7 +80,7 @@
     return '<section class="lead"><div class="kicker">每周选书　/　周日更新</div>'+
       '<h2>'+esc(title)+'</h2><p>'+esc(sub)+'</p>'+
       '<a href="/#choose" class="cta">'+(picked?'查看本周选择':current.skip?'重新选书':'选择方向')+'　→</a>'+
-      '<img class="growth-art" alt="" src="/static/sprout.svg"></section>';
+      '<img class="growth-art" alt="" src="/static/sprout.svg?v=21sun"></section>';
   }
   function home(resume) {
     refresh();

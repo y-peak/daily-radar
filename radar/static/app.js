@@ -194,7 +194,7 @@
 
   function requestRefresh() {
     // 成长与书房只重新载入当前页面，避免为了刷新书单触发全站采集。
-    if (document.getElementById("peak-app") || document.querySelector('[data-tab="reader"].selected')) {
+    if (document.getElementById("set-env") || document.getElementById("peak-app") || document.querySelector('[data-tab="reader"].selected')) {
       location.reload();
       return;
     }
@@ -608,8 +608,7 @@
     box.hidden = false;
 
     // 静默对比一次：走 WebView 自己的 Cookie 鉴权，不必再带 ?t=
-    fetch("/api/app", { headers: { "Accept": "application/json" }, cache: "no-store" })
-      .then(function (r) { return r.ok ? r.json() : null; })
+    latestVersion()
       .then(function (o) {
         if (!o) return;
         var latestCode = o.versionCode || 0;
@@ -630,6 +629,52 @@
          一个点了没有反应的开关，比没有开关更让人困惑。
 
      页面结构在 templates/settings.html，样式在 style.css 第 32 节。 */
+  // 两个入口共用原生偏好。读取版本不会触发下载。
+  var pendingVersion;
+  function latestVersion() {
+    if (pendingVersion) return pendingVersion;
+    var timer;
+    var request = fetch("/api/app", {headers: {"Accept":"application/json"}, cache:"no-store"})
+      .then(function (r) { if (!r.ok) throw Error(); return r.json(); })
+      .then(function (o) {
+        if (!Number.isInteger(o.versionCode) || o.versionCode <= 0) throw Error();
+        return o;
+      });
+    function clear() { clearTimeout(timer); pendingVersion = null; }
+    pendingVersion = Promise.race([request, new Promise(function (_, reject) {
+      timer = setTimeout(reject, 10000);
+    })]).then(function (o) { clear(); return o; }, function (e) { clear(); throw e; });
+    return pendingVersion;
+  }
+  function bindAutoUpdate(sw, feedback) {
+    var native = window.RadarNative;
+    var on;
+    try { on = sw.checked = !!native.getAutoUpdate(); } catch (e) {
+      sw.disabled = sw.indeterminate = true;
+      feedback("暂时无法读取自动更新设置，请重新打开。", "is-warn");
+      return;
+    }
+    sw.addEventListener("change", function () {
+      try {
+        native.setAutoUpdate(sw.checked);
+        if (!!native.getAutoUpdate() !== sw.checked) throw Error();
+        on = sw.checked;
+      } catch (e) {
+        sw.checked = on;
+        feedback("设置未确认，请重新打开检查。", "is-warn");
+        return;
+      }
+      vibrate(on ? 12 : 6);
+      feedback(on ? "已开启自动下载，安装时请在系统弹窗确认。" : "已关闭自动下载，发现新版时会先询问。", "is-ok");
+      // 旧壳打开开关后仍受冷启动检查间隔限制。有新版才补一次主动检查。
+      if (on) latestVersion().then(function (o) {
+        var code = native.versionCode();
+        if (code > 0 && code <= 9 && o.versionCode > code && native.getAutoUpdate()) native.checkForUpdate();
+      }).catch(function () {});
+    });
+  }
+  window.RadarUpdates = {latest: latestVersion, bind: bindAutoUpdate, toast: toast};
+
   function setupSettings() {
     var envEl = document.getElementById("set-env");
     if (!envEl) return;                        // 不是设置页，直接退
@@ -638,13 +683,13 @@
     var webBox = document.getElementById("set-web-only");
 
     if (!native) {
-      envEl.textContent = "当前是在浏览器里打开的。";
+      envEl.textContent = "浏览器 · 页面内容随联网刷新";
       envEl.classList.add("is-warn");
       if (webBox) webBox.hidden = false;
       return;
     }
 
-    envEl.textContent = "已连接到安卓 App。";
+    envEl.textContent = "安卓 App · 联网刷新页面";
     envEl.classList.remove("is-warn");
     if (nativeBox) nativeBox.hidden = false;
 
@@ -671,31 +716,7 @@
     }
 
     /* ---------------- 自动更新开关 ---------------- */
-    if (sw) {
-      var on = false;
-      try { on = !!native.getAutoUpdate(); } catch (e) {
-        sw.disabled = true;
-        sw.indeterminate = true;
-        sw.closest(".set-row").querySelector(".set-desc").textContent = "暂时无法读取开关状态，请重新打开设置。";
-      }
-      sw.checked = on;
-      sw.addEventListener("change", function () {
-        try {
-          native.setAutoUpdate(sw.checked);
-          on = !!native.getAutoUpdate();
-          if (on !== sw.checked) throw Error();
-        } catch (e) {
-          sw.checked = on;
-          say("未能确认自动更新设置，请重新打开检查。", "is-warn");
-          return;
-        }
-        vibrate(sw.checked ? 12 : 6);
-        say(sw.checked
-          ? "已开启：以后发现新版本会自动下载并调起安装。"
-          : "已关闭：发现新版本时会先问你。",
-          sw.checked ? "is-ok" : "");
-      });
-    }
+    if (sw) bindAutoUpdate(sw, say);
 
     /* ---------------- 安装权限 ----------------
        只在"还没授权"时才把这块露出来 —— 已经能装了还摆一个授权按钮，
@@ -735,24 +756,34 @@
       return newer;
     }
 
+    var detail = document.getElementById("set-detail");
     var checkId = 0;
     function refresh() {
       var id = ++checkId;
       if (dlBtn) dlBtn.hidden = true;
       say("正在检查…", "is-busy");
-      /* 走 WebView 自己的 Cookie 鉴权，不用再带 ?t= */
-      fetch("/api/app", { headers: { "Accept": "application/json" }, cache: "no-store" })
-        .then(function (r) { return r.ok ? r.json() : null; })
+      checkBtn.disabled = true;
+      checkBtn.textContent = "正在检查…";
+      latestEl.textContent = "—";
+      detail.hidden = true;
+      latestVersion()
         .then(function (o) {
           if (id !== checkId) return;
           if (!curCode || !o || !(o.versionCode > 0)) { say("检查失败，请检查网络后重试", "is-warn"); return; }
           var newer = paintLatest(o);
+          if (newer) {
+            detail.textContent = [o.size > 0 ? Math.ceil(o.size/1024) + " KB" : "", o.notes].filter(Boolean).join(" · ");
+            detail.hidden = !detail.textContent;
+          }
           say(newer
             ? ("有新版本 v" + (o.versionName || o.versionCode) + "，可以下载安装")
             : "已是最新版本",
             newer ? "is-busy" : "is-ok");
         })
-        .catch(function () { if (id === checkId) say("检查失败，请检查网络后重试", "is-warn"); });
+        .catch(function () { if (id === checkId) say("检查失败，请检查网络后重试", "is-warn"); })
+        .then(function () {
+          if (id === checkId) { checkBtn.disabled = false; checkBtn.textContent = "检查更新"; }
+        });
     }
     refresh();
 
@@ -773,7 +804,7 @@
           try { native.openInstallSettings(); } catch (e) {}
           return;
         }
-        say("已开始下载，请稍候…", "is-busy");
+        say("已请求下载，请留意安装提示。", "is-busy");
         try { native.downloadUpdate(); } catch (e) { say("下载没能启动", "is-warn"); }
       });
     }

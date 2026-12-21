@@ -85,7 +85,6 @@ body.peak{--bg:#f6f6f0;--surface:#fff;--surface-2:#f0f2ed;--surface-3:#e7ebe4;--
 .peak .topbar .icon-btn{width:44px;height:44px}
 .peak .brand img{border-radius:7px}
 #peak-nav a{min-height:48px;align-content:center;border-radius:13px}
-#peak-nav a.selected{background:var(--brand-dim)}
 #peak-nav a.selected svg{fill:none;stroke-width:2}
 .peak :is(a,button,summary,select,textarea):focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .peak :is(button,a,summary):active{opacity:.74}
@@ -160,3 +159,64 @@ body.peak{--bg:#f6f6f0;--surface:#fff;--surface-2:#f0f2ed;--surface-3:#e7ebe4;--
 #peak-app .relative-tool{padding:6px 13px;background:var(--surface-2);border-radius:12px;margin:6px 0}
 #peak-app .relative-tool a.ext{display:inline-flex;min-height:44px;align-items:center}
 #peak-app .tool-card .picked-example{border-left:3px solid var(--brand);padding-left:12px;margin-bottom:9px}
+
+/* 成长进度、底栏与触控反馈 */
+.goal-meter{display:flex;gap:3px;margin-right:4px}
+.goal-meter i{width:5px;height:15px;background:var(--surface-3);border-radius:3px}
+.goal-meter .filled{background:var(--brand)}
+#peak-nav a{position:relative;isolation:isolate;gap:5px}
+#peak-nav a::before{content:"";position:absolute;top:0;z-index:-1;width:50px;height:29px;background:var(--brand-dim);border-radius:18px;opacity:0;transform:scaleX(.55)}
+#peak-nav a.selected::before{opacity:1;transform:scaleX(1)}
+#peak-nav a.has-update::after{content:"";position:absolute;top:0;left:calc(50% + 8px);background:#ed8246;border:2px solid var(--surface);width:9px;height:9px;border-radius:50%}
+#peak-app textarea:focus,.pk-read textarea:focus{outline:2px solid var(--brand);outline-offset:2px}
+#peak-app .lead{background:radial-gradient(ellipse at 88% 60%,#225f50,transparent 58%),#103c35}
+#peak-app .lead h2{letter-spacing:0}
+#peak-app .spine{background:radial-gradient(circle at 90% 0,#ffffff17 38%,transparent 39%),linear-gradient(135deg,#247460,#153a33);font:600 22px 'Songti SC',serif}
+@media(prefers-reduced-motion:no-preference){
+  #peak-nav a::before,#peak-nav a svg,#peak-app .cta,#peak-app button,.peak .book-card,#peak-app .bookbit,.peak .set-btn{transition:transform .16s ease-out,opacity .16s,background-color .16s}
+  #peak-nav a:active svg,#peak-app .cta:active,#peak-app button:active{transform:scale(.94)}
+  #peak-app .bookbit:active,.peak .book-card:active{transform:scale(.986)}
+  #peak-app .mark.on:active svg{transform:translateY(-2px)}
+}
+@media(prefers-reduced-motion:reduce){.peak .set-switch i,.peak .set-switch i::after{transition:none}}
+/* 我的与版本管理 */
+#peak-app .mine-card,#peak-app .mine-menu{margin-top:16px}
+#peak-app .mine-version,.peak .panel.set-intro{display:flex;gap:14px;align-items:center;padding:20px;background:linear-gradient(115deg,#103c35,#19594b);color:#fff}
+.mine-version img,.set-intro img{border-radius:14px;box-shadow:0 0 0 1px #ceffcf32}
+#peak-app .mine-version strong{font-size:17px}
+#peak-app .mine-version small,.peak .set-intro p{display:block;color:#dcf6dc;margin:4px 0 0;font-size:13px}
+#peak-app .mine-version::after,#peak-app .menu-row::after{content:"";margin-left:auto;width:8px;height:8px;border:solid currentColor;border-width:1.6px 1.6px 0 0;transform:rotate(45deg);opacity:.66;flex:none}
+.mine-card .set-row{padding:15px 18px}
+#peak-app .mine-card .set-switch input{padding:0;height:44px;top:-8px}
+.peak .set-row label{cursor:pointer}
+#peak-app .menu-row{display:flex;align-items:center;min-height:54px;gap:14px;padding:0 21px 0 17px;font-size:15px}
+#peak-app .menu-row+.menu-row{border-top:1px solid var(--border)}
+#peak-app .menu-row:active{background:var(--brand-dim)}
+#peak-app .menu-row svg{width:21px;height:21px;stroke:var(--brand);stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#peak-app .mine-note{display:block;margin:12px 3px;line-height:1.6}
+#peak-app a.emptyx{display:block;color:var(--text-dim);font-size:14px}
+.peak .panel.set-intro h2{color:#fff;margin:0;font-size:21px;padding:0}
+.peak .panel.set-intro h2::before{display:none}
+.peak .version-pair{display:grid;grid-template-columns:1fr 1.25fr;color:var(--text-dim);font-size:13px}
+.version-pair>div+div{padding-left:18px;border-left:1px solid var(--border)}
+.version-pair strong{display:flex;align-items:center;gap:4px;flex-wrap:wrap;color:var(--text);font-size:23px;font-variant-numeric:tabular-nums}
+.peak .set-btn{min-height:44px;border-radius:13px}
+.peak .set-btn.primary{background:var(--ink);color:var(--lime)}
+.peak .set-btn[hidden]{display:none}
+.peak .update-card .set-btn{flex:1}
+.peak .update-card .set-row{border-top:1px solid var(--border);padding-top:15px;margin-top:15px}
+.peak .set-note.is-ok{color:var(--brand)}
+.peak #set-detail{white-space:pre-line;overflow-wrap:anywhere}
+.peak #set-remind{scroll-margin-top:76px}
+
+.settings-page #freshness,.settings-page #share-btn,.settings-page .foot{display:none!important}
+.settings-page .panel>h2{font-size:16px;letter-spacing:0;color:var(--text);cursor:default}
+.settings-page .panel>h2::after{display:none}
+.settings-page .wrap{max-width:680px}
+.peak .set-switch input{height:44px;top:-8px}
+@media(max-width:365px){
+  #peak-app .lead h2{font-size:19px;max-width:68%;text-wrap:balance}
+  #peak-app .growth-art{right:0;width:35%}
+  .peak .panel.set-intro{padding:16px;gap:12px}
+  .peak .set-intro p{font-size:12px}
+}

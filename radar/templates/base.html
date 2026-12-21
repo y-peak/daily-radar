@@ -14,14 +14,14 @@
 <title>{% if title %}{{ title }} · {% endif %}{{ app.name }}</title>
 <meta name="radar-fingerprint" content="{{ fingerprint }}">
 <link rel="manifest" href="/manifest.json">
-<link rel="icon" href="/static/icons/favicon-32.png" sizes="32x32">
-<link rel="icon" href="/static/icons/favicon.ico">
-<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="icon" href="/static/icons/favicon-32.png?v=21sun" sizes="32x32">
+<link rel="icon" href="/static/icons/favicon.ico?v=21sun">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v=21sun">
 <link rel="stylesheet" href="/static/style.css?v={{ asset_ver }}">
-<link rel="stylesheet" href="/static/peak.css?v=20261221choose">
+<link rel="stylesheet" href="/static/peak.css?v=20261221sun">
 {% if active == "reader" %}<link rel="stylesheet" href="/static/library.css?v=21c">{% endif %}
 </head>
-<body class="peak {% if not active %}desk{% endif %}" data-fingerprint="{{ fingerprint }}">
+<body class="peak {% if active == 'settings' %}settings-page{% endif %}{% if not active %}desk{% endif %}" data-fingerprint="{{ fingerprint }}">
 
 {# 下拉刷新指示器：固定位置，平时藏在顶栏后面；pull-show 时滑下来。
    放在 body 开头 → 永远在最上层。 #}
@@ -34,7 +34,7 @@
 
 <header class="topbar">
   <a class="brand" href="/">
-    <img src="/static/icons/icon-192.png?v=20261221choose" width="30" height="30" alt="">
+    <img src="/static/icons/icon-192.png?v=20261221sun" width="30" height="30" alt="">
     <span>PEAK <b>个人情报台</b></span>
   </a>
   <div class="topbar-right">
@@ -51,7 +51,7 @@
     <button id="share-btn" class="icon-btn" title="分享" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
     </button>
-    <button id="refresh-btn" class="icon-btn" title="{{ '刷新页面' if not active or active == 'reader' else '立即拉取最新数据' }}" aria-label="刷新">
+    <button id="refresh-btn" class="icon-btn" title="{{ '刷新页面' if not active or active in ['reader','settings'] else '立即拉取最新数据' }}" aria-label="刷新">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-9-9c2.5 0 4.8 1 6.5 2.7L21 8"/><path d="M21 3v5h-5"/></svg>
     </button>
   </div>
@@ -109,7 +109,7 @@
 </main>
 
 <footer class="foot">
-  <span>{{ app.name }} v{{ app.version }}</span>
+  <span>{{ app.name }} · 网页 v{{ app.version }}</span>
   <span class="dot">·</span>
   <span id="built-at">{{ built_at }}</span>
   <span class="dot">·</span>
@@ -223,7 +223,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="/static/app.js?v={{ asset_ver }}-g2"></script>
+<script src="/static/app.js?v={{ asset_ver }}-g3"></script>
 <nav id="peak-nav" aria-label="主导航">
 {% for id,name,url,path in [
 ('today','成长','/','M12 21v-8M12 14C5 14 3 10 3 5c6 0 9 3 9 9ZM12 10c0-5 3-8 9-8 0 5-2 8-9 8ZM7 21h10'),
@@ -235,10 +235,10 @@
 {% endfor %}
 </nav>
 {% if not active or (active == 'reader' and dates) %}
-<script src="/static/reading-list.js?v=20261221choose"></script>
-<script src="/static/growth.js?v=20261221choose"></script>
+<script src="/static/reading-list.js?v=20261221sun"></script>
+<script src="/static/growth.js?v=20261221sun"></script>
 {% endif %}
-<script src="/static/peak.js?v=20261221choose"></script>
+<script src="/static/peak.js?v=20261221sun"></script>
 {% if active == "reader" or not active %}<script src="/static/library.js?v=21c"></script>{% endif %}
 </body>
 </html>

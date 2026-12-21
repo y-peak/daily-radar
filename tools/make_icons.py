@@ -6,7 +6,7 @@
 「manifest 里至少有 192x192 和 512x512 两个图标」。之前 manifest 里写的是
 `"icons": []`，看着像 PWA，实际浏览器根本不给安装入口 —— 这是"app 装不上"的根因。
 
-图标设计：深绿底上的雷达环和新芽，网页与 Android 共用。
+图标设计：深绿底上的书页、日出和雷达弧线，网页与 Android 共用。
 
     pip install pillow
     python tools/make_icons.py
@@ -16,7 +16,6 @@
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -55,25 +54,28 @@ def draw_radar(size: int, padding_ratio: float = 0.0,
             d.rounded_rectangle([0, 0, n - 1, n - 1], radius=radius, fill=ACCENT)
         scale = 1.0
 
-    cx = cy = n / 2
-    # 留出右上方的扫描缺口，在中心长出两片新叶。
+    # 用同一坐标系绘制普通、遮罩和透明前景，保持书脊留白。
     unit = n * scale / 100
-    r = 38 * unit
-    w = max(2, round(6*unit))
-    d.arc([cx-r, cy-r, cx+r, cy+r], 337, 281, fill=WHITE, width=w)
-    for angle in (337, 281):
-        x = cx + (r-w/2) * math.cos(math.radians(angle))
-        y = cy + (r-w/2) * math.sin(math.radians(angle))
-        d.ellipse((x-w/2, y-w/2, x+w/2, y+w/2), fill=WHITE)
-    d.line([cx,cy+18*unit,cx,cy], fill=LIME, width=w)
-    for x, y in ((-21, -12), (24, -26)):
-        # 两条二次贝塞尔围成叶片。
-        pts = []
-        for i in range(41):
-            t = i / 40
-            pts.append((cx+x*unit*t*t, cy+unit*(6+y*(2*t-t*t))))
-            pts.insert(0, (cx+x*unit*(2*t-t*t), cy+unit*(6+y*t*t)))
-        d.polygon(pts, fill=LIME)
+    def xy(x, y):
+        return (n/2 + (x-50)*unit, n/2 + (y-50)*unit)
+
+    def curve(a, b, c):
+        return [xy(*((1-t)**2*i + 2*(1-t)*t*j + t*t*k
+                     for i,j,k in zip(a,b,c))) for t in (m/32 for m in range(33))]
+
+    d.arc([xy(19, 15), xy(81, 77)], 195, 307, fill=LIME, width=max(2, round(4*unit)))
+    d.ellipse([xy(70, 22), xy(80, 32)], fill=LIME)
+    d.ellipse([xy(36, 29), xy(64, 57)], fill="#ffcb6b")
+    d.rectangle([xy(47, 51), xy(53, 87)], fill=ACCENT)
+    for side, color in [(-1, WHITE), (1, LIME)]:
+        def page(offset, y):
+            return (50 + side*offset, y)
+        # 封底与书页之间的深色切口在小图标上也要能看清。
+        d.polygon(curve(page(2,86), page(16,76), page(38,75)) +
+                  [xy(*page(38,48)), xy(*page(2,66))], fill="#53bd9e")
+        for gap, ink in [(5, ACCENT), (0, color)]:
+            d.polygon(curve(page(2,56+gap), page(14,43+gap), page(33+gap,42+gap)) +
+                      curve(page(33+gap,67+gap), page(15,68+gap), page(2,79+gap)), fill=ink)
 
     return img.resize((size, size), Image.LANCZOS)
 

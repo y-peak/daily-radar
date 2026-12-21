@@ -144,13 +144,48 @@ function showTrials(){
    '<div class="inset">'+safeSource(r.url,r.name)+'<p>'+esc(r.task)+'</p><button data-untry="'+i+'">移出实践</button></div>').join('')+'</div>';
  app.querySelector('.stack').after(section);
 }
+const menuPaths = {
+ book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+ note:'M15 4H5v16h14v-8M20 2l2 2-10 10-3 1 1-3z',
+ chart:'M3 4v16h18M6 15l5-6 4 3 6-8',
+ bell:'M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 20q2 3 4 0',
+ download:'M4 16v4h16v-4M12 3v12m-5-5 5 5 5-5'
+};
+function menuRow(icon,url,label){
+ return '<a class="menu-row" href="'+url+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+menuPaths[icon]+'"/></svg>'+label+'</a>';
+}
+function versionSummary(){
+ const native=window.RadarNative;
+ if(!native)return;
+ const status=$('#mine-version'),tab=$('#peak-nav [data-tab=mine]');
+ let code;
+ try{code=native.versionCode()}catch{}
+ RadarUpdates.latest().then(o=>{
+   if(!(code>0))throw Error();
+   const newer=o.versionCode>code;
+   tab.classList.toggle('has-update',newer);
+   tab.setAttribute('aria-label',newer?'我的，有新版本':'我的');
+   if(status)status.textContent=newer?'可更新至 v'+(o.versionName||o.versionCode):'已是最新版本';
+ }).catch(()=>{if(status)status.textContent='未能检查，点此重试'});
+}
 function mine(){
- let version='版本与更新';
- try {
-   const native=window.RadarNative;
-   if(native) version+=' · v'+esc(native.versionName())+(native.getAutoUpdate()?' · 自动更新已开':' · 自动更新已关');
- }catch {}
- app.innerHTML='<h1>我的</h1><div class="stack sheet inset">'+link('/reader/','我的书房')+link('#practice','实践与读书笔记')+link('#funds','自选基金与市场')+link('/settings/',version)+(window.RadarNative?link('/settings/#set-remind','规划与通知设置'):'')+(window.RadarNative?'':link('/app','下载 Android 客户端'))+'<small>收藏和基金列表保存在此设备，阅读记录可按书开启同步。收藏记录保存的是当时的榜单数据。</small></div>'+heading('我的收藏 · '+Object.keys(saved).length,'#discover','去发现')+rows(Object.values(saved).reverse());
+ const native=window.RadarNative;
+ let name='';
+ try{if(native)name=' · v'+esc(native.versionName())}catch{}
+ app.innerHTML='<h1>我的</h1><section class="sheet mine-card">'+
+   '<a class="mine-version" href="/settings/"><img src="/static/icons/icon-192.png?v=20261221sun" alt="" width="54" height="54">'+
+   '<span><strong>版本与更新'+name+'</strong><small id="mine-version" role="status">'+(native?'正在检查…':'浏览器 · 查看安卓版本')+'</small></span></a>'+
+   (native?'<div class="set-row"><label class="set-label" for="mine-auto"><span class="set-name">自动下载新版</span><span class="set-desc" id="mine-feedback" role="status">安装时需要你确认</span></label>'+
+   '<span class="set-switch"><input type="checkbox" role="switch" id="mine-auto"><i aria-hidden="true"></i></span></div>':'')+
+   '</section><div class="sheet mine-menu">'+menuRow('book','/reader/','我的书房')+menuRow('note','#practice','实践与读书笔记')+
+   menuRow('chart','#funds','自选基金与市场')+(native?menuRow('bell','/settings/#set-remind','规划与通知设置'):menuRow('download','/app','下载 Android 客户端'))+
+   '</div><small class="mine-note">收藏和自选保存在这台设备，阅读记录可按书同步。</small>'+
+   heading('我的收藏 · '+Object.keys(saved).length,'#discover','去发现')+
+   (Object.keys(saved).length?rows(Object.values(saved).reverse()):'<a class="sheet emptyx" href="#discover">在「发现」中点收藏图标，把想试的工具留在这里。</a>');
+ if(native){
+   RadarUpdates.bind($('#mine-auto'),msg=>{$('#mine-feedback').textContent=msg});
+   versionSummary();
+ }
 }
 function fundPage(){
  app.innerHTML='<h1>自选基金</h1><p>按基金代码关注已公布的单位净值，无需输入金额。</p><form id="addfund" class="sheet inset"><input name="code" inputmode="numeric" required pattern="[0-9]{6}" maxlength="6" placeholder="6 位基金代码"><input name="title" required maxlength="32" placeholder="自定义名称（含份额类别）"><button class="solid">加入关注</button><small>查询时仅将代码发送给本站及东方财富。覆盖场外基金，非实时行情。</small></form><div class="stack" id="fundlist"></div>'+heading('市场跟踪','/market_flow/','市场概览')+link('/watchlist/','查看原有自选股');
@@ -182,7 +217,9 @@ function render(){
 app.onclick=e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.type||d.period){tab=d.type||tab;span=d.period||span;group='';q='';discover()}
- if(d.idx!==undefined){const r=items[+d.idx];if(saved[r.url])delete saved[r.url];else saved[r.url]={...r,insight:insight(r)};write('peak.saved',saved);b.classList.toggle('on',!!saved[r.url]);b.setAttribute('aria-pressed',!!saved[r.url]);if(page==='mine')mine()}
+ if(d.idx!==undefined){const r=items[+d.idx];if(saved[r.url])delete saved[r.url];else saved[r.url]={...r,insight:insight(r)};if(!write('peak.saved',saved)){saved=read('peak.saved',{});return}
+   RadarUpdates.toast(saved[r.url]?'已加入「我的收藏」':'已取消收藏',1400);
+   b.classList.toggle('on',!!saved[r.url]);b.setAttribute('aria-pressed',!!saved[r.url]);if(page==='mine')mine()}
  if(d.trial!==undefined){
    const r=items[+d.trial];
    trials[r.url]={url:r.url,name:r.name,task:insight(r).example||summary(r)};
@@ -209,9 +246,10 @@ window.addEventListener('pageshow',e=>{if(e.persisted)render()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDate()});
 setInterval(checkDate,60000);
 render();
+if(page!=='mine')versionSummary();
 Promise.all([get('/api/rankings').catch(()=>{offline=true;return read('peak.cache',data)}),get('/api/desk').catch(()=>({}))]).then(([d,b])=>{
  data=d;brief=b;connect();
  if(data.time)try{localStorage.setItem('peak.cache',JSON.stringify(data))}catch{}
- if(page==='discover')list();else if(page==='mine')mine();
+ if(page==='discover')list();
 });
 })();
