@@ -45,6 +45,31 @@ class LibraryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ingest(self.root,book['slug'],json.dumps(dict(book,title='别名')).encode())
 
+    def test_no_speculative_download(self):
+        dest=self.root/'.library'
+        with patch.object(books_mac.subprocess,'check_output') as fetch, patch.object(
+                books_mac,'classic',return_value={'slug':'pg-23839'}):
+            fetch.return_value=b'fixture'
+            books_mac.prepare(self.root,dest)
+            fetch.assert_not_called()
+            books_mac.prepare(self.root,dest,['pg-23839'])
+            books_mac.prepare(self.root,dest,['pg-23839'])
+            fetch.assert_called_once()
+            self.assertIn('pg23839.txt',fetch.call_args.args[0][-1])
+            self.assertEqual([f.name for f in dest.iterdir()],['pg-23839.json'])
+
+    def test_pick_only_requested(self):
+        with patch.dict('os.environ',RADAR_TOKEN='fixture'):
+            c=create_app(self.root).test_client()
+        url='/api/reading-picks'
+        h={'X-Radar-Token':'fixture','X-Reading':'1'}
+        self.assertEqual(c.get(url).status_code,401)
+        self.assertEqual(c.get(url,headers=h).json['chosen'],[])
+        self.assertEqual(c.post(url,json={'slug':'pg-99999'},headers=h).status_code,400)
+        for _ in range(2):
+            self.assertEqual(c.post(url,json={'slug':'pg-27166'},headers=h).json,
+                             {'chosen':['pg-27166'],'ready':[]})
+
     def test_mac_notes(self):
         data={'pg-23839':{'version':2,'data':{'reading':{'title':'论语','lastTitle':'学而'},
             'notes':{'part-001':'测试笔记'},'lines':{'part-001':['摘录']}}}}

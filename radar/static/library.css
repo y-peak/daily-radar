@@ -34,3 +34,6 @@ body.peak[data-page-tone]{background:var(--bg);color:var(--text)}
 .lib-reading details[open] summary:after{content:' ⌃'}
 .lib-reading .lib-row{margin-bottom:12px}
 .peak .book-hero .book-facts{flex-wrap:wrap}
+
+.peak .shelf [data-optional][hidden]{display:none}
+.peak .panel-head .source{color:var(--brand);font-size:14px;min-height:44px;display:flex;align-items:center}

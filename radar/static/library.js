@@ -26,6 +26,25 @@ const chapter=reader?.dataset.chapter;
 const tool=node('section','','lib-box'+(reader?' lib-reading':''));
 const notice=node('small','','lib-status');
 notice.setAttribute('role','status');
+const selections='library.picks';
+window.peakSelections=()=>get(selections,{chosen:[],ready:[]});
+function showChosen(info){
+ for(const card of document.querySelectorAll('[data-optional]')){
+  card.hidden=!info.ready.includes(card.dataset.book);
+ }
+}
+function remember(info){
+ const prior=window.peakSelections();
+ put(selections,info);
+ showChosen(info);
+ if(JSON.stringify(prior)!==JSON.stringify(info))window.dispatchEvent(new Event('books-changed'));
+}
+if(!slug){
+ showChosen(window.peakSelections());
+ api('-picks').then(info=>{
+  if(!downloading.size)remember(info);
+ }).catch(()=>{});
+}
 const downloading=new Set();
 async function download(id){
  if(downloading.has(id))return;
@@ -34,6 +53,14 @@ async function download(id){
  if(!slug){document.body.append(status);status.setAttribute('role','status')}
  status.textContent='正在准备离线阅读…';
  try{
+  if(id.startsWith('pg-')){
+   const info=await api('-picks',{slug:id});
+   remember(info);
+   if(!info.ready.includes(id)){
+    status.textContent='已提交这本书，等待 Mac 在线处理。';
+    return;
+   }
+  }
   if(!window.caches||!navigator.serviceWorker)throw Error();
   await Promise.race([navigator.serviceWorker.ready,new Promise((_,fail)=>setTimeout(fail,6500))]);
   const cache=await caches.open('books-'+id);

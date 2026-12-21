@@ -20,6 +20,13 @@ def store(path, value):
     Path(f.name).replace(path)
 
 
+ON_DEMAND = {'pg-23839','pg-27166','pg-23864'}
+
+
+def requested(folder):
+    return sorted(slug for slug in ON_DEMAND if (folder/(slug+'.requested')).is_file())
+
+
 def register(app,cfg,token):
     folder=cfg.data_dir/'reader-private'
 
@@ -32,6 +39,21 @@ def register(app,cfg,token):
             if not request.content_length or request.content_length>512000:
                 abort(413)
         folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+
+    @app.route('/api/reading-picks',methods=['GET','POST'])
+    def picks():
+        guard()
+        if request.method=='POST':
+            body=request.get_json()
+            slug=body.get('slug') if isinstance(body,dict) else None
+            if not isinstance(slug,str) or slug not in ON_DEMAND:
+                abort(400)
+            (folder/(slug+'.requested')).touch(exist_ok=True)
+        chosen=requested(folder)
+        response=jsonify(chosen=chosen,ready=[slug for slug in chosen
+                         if (cfg.public_dir/'reader'/slug/'index.html').is_file()])
+        response.headers['Cache-Control']='private, no-store'
+        return response
 
     @app.route('/api/reading/<slug>',methods=['GET','POST'])
     def reading(slug):
@@ -121,7 +143,9 @@ def ingest(folder, name, raw):
 if __name__=='__main__':
     from radar.core.config import load
     cfg=load()
-    if sys.argv[1]=='notes':
+    if sys.argv[1]=='picks':
+        print(json.dumps(requested(cfg.data_dir/'reader-private')))
+    elif sys.argv[1]=='notes':
         print(json.dumps({p.stem:json.loads(p.read_text()) for p in
                           (cfg.data_dir/'reader-private').glob('*.json') if SLUG.fullmatch(p.stem)}))
     else:

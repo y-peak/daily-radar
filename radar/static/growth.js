@@ -56,6 +56,16 @@
     exercise = picked?.task || prompts[ctx.seed % prompts.length][2];
   }
   function source(b) {
+    if(b.slug?.startsWith('pg-')){
+      let info=window.peakSelections?.();
+      if(!info)try{info=JSON.parse(localStorage.getItem('library.picks'))}catch{}
+      info ||= {chosen:[],ready:[]};
+      if(!info.ready.includes(b.slug)){
+        const pending=info.chosen.includes(b.slug);
+        return '<button class="source" data-growth="download" data-title="'+esc(b.title)+'">'+
+          (pending?'等待 Mac · 查看进度':'下载这本 ↓')+'</button>';
+      }
+    }
     return b.slug ? '<a class="source" href="/reader/'+b.slug+'/">读全文 →</a>' :
       '<a class="source" target="_blank" rel="noreferrer" href="https://weread.qq.com/web/search/books?keyword='+encodeURIComponent(b.title)+'">微信读书搜书 ↗</a>';
   }
@@ -102,7 +112,7 @@
     const rec = records[b.title] || {};
     return '<article class="selection"><small>'+b.topic+' · '+b.author+'</small><h3>'+b.title+'</h3>'+
       '<p>'+b.summary+'</p><p class="try">试一试　'+b.task+'</p>'+source(b)+
-      (candidate ? '<div class="actions">'+action('pick',picked?'换成这本':'本周读它',b,'primary-pick')+
+      (candidate && b!==picked ? '<div class="actions">'+action('pick',picked?'换成这本':'本周读它',b,'primary-pick')+
         (rec.status ? '<small>'+rec.status+'</small>':action('later','想读',b))+action('hide','不感兴趣',b)+'</div>' :
         '<div class="actions"><label>状态 <select aria-label="'+b.title+'阅读状态" data-status="'+b.title+'">'+
         statuses.map(s=>'<option'+(s===rec.status?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+
@@ -120,19 +130,19 @@
         '<h2 class="heading">'+(picked?'想换个方向？':'这周对什么感兴趣？')+'</h2>'+
         '<p>每周日 20:00 更新。每周选 0～1 本，每月目标 3 本。</p>'+
         '<div class="topics">'+topics.map((t,i)=>'<a href="/#pick/'+i+'">'+t+' <span>↗</span></a>').join('')+
-        '<a href="/#pick/full">只看站内全文 <span>↗</span></a><a href="/#pick/mix">跨领域看看 <span>↗</span></a></div>'+
+        '<a href="/#pick/full">可下载书目 <span>↗</span></a><a href="/#pick/mix">跨领域看看 <span>↗</span></a></div>'+
         '<div class="actions">'+action('skip',picked?'本周先不选，保留书架记录':'这周先跳过')+'<a href="/reader/">回书房继续读 →</a></div>';
     }
-    const pool = books.filter(b=> b!==picked && (available?!!b.slug:(mixed||b.topic===topic)) &&
+    const pool = available ? books.filter(b=>b.slug) : books.filter(b=> b!==picked && (mixed||b.topic===topic) &&
       !['不感兴趣','读完','在读','暂时搁置'].includes(records[b.title]?.status));
     const offset = (ctx.seed+batch*3)%Math.max(1,pool.length);
     const ordered = pool.slice(offset).concat(pool.slice(0,offset));
-    const candidates = (mixed ? ordered.filter((b,i)=>ordered.findIndex(x=>x.topic===b.topic)===i) : ordered).slice(0,3);
-    return intro+'<div class="lineup heading"><h2>'+(available?'站内全文':topic||'跨领域')+'</h2><a href="/#choose">换个方向</a></div>'+
-      '<p>选中有全文的书后会尝试离线下载。其他书目可去微信读书搜索。</p>'+
+    const candidates = available ? pool : (mixed ? ordered.filter((b,i)=>ordered.findIndex(x=>x.topic===b.topic)===i) : ordered).slice(0,3);
+    return intro+'<div class="lineup heading"><h2>'+(available?'可下载书目':topic||'跨领域')+'</h2><a href="/#choose">换个方向</a></div>'+
+      '<p>有全文的书，点「本周读它」或「下载这本」才会下载。想读只做记录，站外书可去微信读书搜索。</p>'+
       (picked?'<p>改选后，《'+picked.title+'》仍保留在书房。</p>':'')+
       '<div class="picks">'+(candidates.map(b=>card(b,true)).join('')||'<p>这个方向暂时没有新候选，可到书房调整阅读状态。</p>')+'</div>'+
-      '<div class="actions">'+(pool.length>3?action('batch','换一批'):'')+action('skip','这周先跳过')+'</div>';
+      '<div class="actions">'+(!available&&pool.length>3?action('batch','换一批'):'')+action('skip','这周先跳过')+'</div>';
   }
   function library() {
     refresh();
@@ -173,6 +183,7 @@
     if (!btn) return;
     const op = btn.dataset.growth, b = find(btn.dataset.title);
     refresh();
+    if (op==='download') { window.peakDownload?.(b.slug); return; }
     if (op==='batch') { batch++; redraw(); scrollTo(0,0); return; }
     if (!update(data=>{
       data.weeks ||= {};
@@ -183,7 +194,8 @@
       }
       if (op==='later' || op==='hide') status(data,b,op==='later'?'想读':'不感兴趣');
     })) return;
-    if (op==='skip' || op==='pick') location.href = op==='skip'?'/#today':'/#choose';
+    if (op==='skip') location.href='/#today';
+    if (op==='pick' && !shelf) location.href='/#choose';
     if (shelf || location.hash==='#choose' || op==='later' || op==='hide') redraw();
     if (op==='pick') { scrollTo(0,0); if (b.slug) window.peakDownload?.(b.slug); }
   });
@@ -192,5 +204,8 @@
     window.addEventListener('pageshow', e=>{if (e.persisted) library();});
     window.addEventListener('storage',e=>{if (e.key===key) library();});
   }
+  window.addEventListener('books-changed',()=>{
+    if(shelf||location.hash==='#choose'||location.hash.startsWith('#pick/'))redraw();
+  });
   window.peakGrowth = {home, choose, practice, period};
 })();

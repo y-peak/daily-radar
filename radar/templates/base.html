@@ -18,8 +18,8 @@
 <link rel="icon" href="/static/icons/favicon.ico">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="/static/style.css?v={{ asset_ver }}">
-<link rel="stylesheet" href="/static/peak.css?v=20261221books">
-{% if active == "reader" %}<link rel="stylesheet" href="/static/library.css?v=21b">{% endif %}
+<link rel="stylesheet" href="/static/peak.css?v=20261221choose">
+{% if active == "reader" %}<link rel="stylesheet" href="/static/library.css?v=21c">{% endif %}
 </head>
 <body class="peak {% if not active %}desk{% endif %}" data-fingerprint="{{ fingerprint }}">
 
@@ -34,7 +34,7 @@
 
 <header class="topbar">
   <a class="brand" href="/">
-    <img src="/static/icons/icon-192.png?v=20261221books" width="30" height="30" alt="">
+    <img src="/static/icons/icon-192.png?v=20261221choose" width="30" height="30" alt="">
     <span>PEAK <b>个人情报台</b></span>
   </a>
   <div class="topbar-right">
@@ -235,10 +235,10 @@
 {% endfor %}
 </nav>
 {% if not active or (active == 'reader' and dates) %}
-<script src="/static/reading-list.js?v=20261221books"></script>
-<script src="/static/growth.js?v=20261221books"></script>
+<script src="/static/reading-list.js?v=20261221choose"></script>
+<script src="/static/growth.js?v=20261221choose"></script>
 {% endif %}
-<script src="/static/peak.js?v=20261221books"></script>
-{% if active == "reader" or not active %}<script src="/static/library.js?v=21b"></script>{% endif %}
+<script src="/static/peak.js?v=20261221choose"></script>
+{% if active == "reader" or not active %}<script src="/static/library.js?v=21c"></script>{% endif %}
 </body>
 </html>

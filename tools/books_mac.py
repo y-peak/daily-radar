@@ -8,7 +8,6 @@ from pathlib import Path
 import plistlib
 import posixpath
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,7 +17,6 @@ from zipfile import ZipFile
 
 BASE = Path('/Volumes/Mac数据盘')
 ROOT = BASE/'01-Workspace/Books'
-PROJECT = Path(__file__).resolve().parents[1]
 CLASSICS = [
     (23839,'论语','孔子弟子及再传弟子编','哲学与思想',20,'dd2385d1e6bc3a5cde6d4d5efdf16d1bab0bff40a0209a7dc9c4909b80bf3035'),
     (27166,'呐喊','鲁迅','文学与叙事',15,'ddf28d52eff750e9b62b53e065a16d666d27f7d468fd038a44bc887c4a429732'),
@@ -120,22 +118,24 @@ def imported(path):
                 author='个人导入',topic=path.suffix.upper()[1:],source='',digest=digest,parts=parts)
 
 
-def prepare(root, dest):
+def prepare(root, dest, chosen=()):
     for folder in '导入 阅读笔记 哲学与思想 经济与商业 产品与设计 心理学 历史与社会 科技与工程 文学与叙事 艺术与审美 表达与成长'.split():
         if (root/folder).is_symlink():
             raise ValueError('目录不能为链接')
         (root/folder).mkdir(exist_ok=True)
-    for slug in ['ai-agent','ai-infra']:
-        target=root/'科技与工程'/slug
-        if not target.exists():
-            shutil.copytree(PROJECT/'radar/static/books'/slug,target)
     dest.mkdir(exist_ok=True)
     for edition in CLASSICS:
         num,title,_,topic,*_=edition
+        if 'pg-'+str(num) not in chosen:
+            continue
         path=root/topic/(title+'.txt')
         if path.is_symlink():
             raise ValueError('书籍不能为链接')
-        raw=path.read_bytes() if path.exists() else subprocess.check_output(
+        saved=root/'.previous'/path.name
+        original=path if path.exists() else saved
+        if saved.parent.is_symlink() or saved.is_symlink():
+            raise ValueError('缓存不能为链接')
+        raw=original.read_bytes() if original.exists() else subprocess.check_output(
             ['/usr/bin/curl','-qfsSL','--proto','=https','--max-time','45','--max-filesize','2000000',
              f'https://www.gutenberg.org/cache/epub/{num}/pg{num}.txt'])
         book=classic(raw,edition)
@@ -170,7 +170,6 @@ cp -a radar config.json data "$stage/"
     cd "$stage"
     "$base/.venv/bin/python" -m radar run reader
     test -s public/reader/ai-agent/ch02.html
-    test -s public/reader/pg-23839/part-020.html
     for book in data/library/*.json; do
         name=$(basename "$book" .json)
         test -s "public/reader/$name/index.html"
@@ -181,7 +180,7 @@ day=$(date +%F)
 for file in "$day.json" "$day.md" "raw/$day.json"; do
     mv "$stage/data/reader/$file" "data/reader/$file"
 done
-for dir in "$stage"/public/reader/local-*/; do
+for dir in "$stage"/public/reader/local-*/ "$stage"/public/reader/pg-*/; do
     test -d "$dir" || continue
     name=$(basename "$dir")
     if ! test -d "public/reader/$name"; then mv "$dir" "public/reader/$name"; fi
@@ -192,14 +191,19 @@ mv "$stage/data/index.json" data/index.json
 """
 
 
-def sync(cache, env):
+def client(env):
     ssh=['/usr/bin/ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
          '-o','IdentitiesOnly=yes','-o','ConnectTimeout=12','-i',env['PEAK_SSH_KEY'],env['PEAK_TARGET']]
     def remote(cmd,blob=b''):
         return subprocess.check_output(ssh+['cd /root/daily-radar && '+cmd],input=blob,timeout=300)
+    return remote
+
+
+def sync(cache, env, chosen=()):
+    remote=client(env)
     published=cache/'.published'
     prev=set(published.read_text().splitlines()) if published.is_file() else set()
-    fresh={p.stem for p in cache.glob('*.json') if re.fullmatch('pg-[0-9]{5}|local-[0-9a-f]{20}',p.stem)}-prev
+    fresh={p.stem for p in cache.glob('*.json') if not p.is_symlink() and (p.stem in chosen or re.fullmatch('local-[0-9a-f]{20}',p.stem))}-prev
     for slug in sorted(fresh):
         remote('.venv/bin/python -m radar.library '+slug,(cache/(slug+'.json')).read_bytes())
     if fresh:
@@ -249,9 +253,14 @@ def main():
     cache=ROOT/'.library'
     with (ROOT/'.books.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        prepare(ROOT,cache)
+        chosen=[]
         if args.sync:
-            sync(cache,env)
+            chosen=json.loads(client(env)('.venv/bin/python -m radar.library picks'))
+            if not isinstance(chosen,list) or not set(chosen)<={'pg-'+str(e[0]) for e in CLASSICS}:
+                raise ValueError('Invalid requests')
+        prepare(ROOT,cache,chosen)
+        if args.sync:
+            sync(cache,env,chosen)
 
 
 if __name__=='__main__':
