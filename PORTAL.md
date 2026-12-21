@@ -1,6 +1,6 @@
 # 个人情报台 · 手机界面
 
-Android 1.8 WebView 与浏览器共用网页。前端见 radar/templates/base.html、radar/static/peak.js 和 peak.css。首次加载需访问已认证站点。收藏、笔记和关注列表保存在当前设备的网页存储中，清空应用数据前请备份。勿分享包含访问凭据的 APK。
+Android 1.8 WebView 与浏览器共用网页。前端见 radar/templates/base.html、radar/static/peak.js 和 peak.css。首次加载需访问已认证站点。收藏、笔记和关注列表默认保存在当前设备的网页存储中，章节阅读数据可按书开启同步。清空应用数据前请备份。勿分享包含访问凭据的 APK。
 
 ## 数据
 
@@ -18,7 +18,7 @@ Android 1.8 WebView 与浏览器共用网页。前端见 radar/templates/base.ht
 - 网页和 Android 共用「成长、发现、书房、实践、我的」。首页与书房的刷新只重新载入页面。新闻、GitHub 和 Skills 在发现，自选基金和更新入口在我的。Android 开关沿用原生设置，网页发布不会递增 APK 版本码。
 - 书房的站内正文仍由 reader 维护。候选目录在 `radar/static/reading-list.js`，站外条目只提供导读与微信读书搜索，不保证平台收录。不要把目录数量当作本机全文数量。新增时保持书名唯一，改名同步迁移本机记录。
 - `radar/static/growth.js` 按北京时间周日 20:00 换周。先选方向，再从候选中选一本，也可跳过或换书。改选只替换本周选择，书单状态单独管理。每月目标 3 本，按当前标为读完的日期统计。每周轮换使用本地书目与练习，未接入在线荐书服务。
-- `peak.growth.v1` 单独保存本机选书、状态、想法和实践记录。阅读器仍使用原来的阅读进度、书签和笔记键。清数据、换设备或不同浏览器之间不自动同步。
+- `peak.growth.v1` 单独保存本机选书、状态、想法和实践记录。阅读器仍使用原来的阅读进度、书签和笔记键。选书、个人实践及书单随想仍仅在设备本地。
 - 本机定时任务模板在 `deploy/com.ypeak.radar-reading.plist`，安装于 ~/Library/LaunchAgents，跟随 Mac 本地时间，依赖登录和通知权限。只发选书提示，兴趣在 App 里选择。用 `launchctl print gui/$(id -u)/com.ypeak.radar-reading` 检查，停用时用 `launchctl bootout gui/$(id -u)/com.ypeak.radar-reading` 并移出 LaunchAgents。
 - 在测试副本运行 `python -m radar run reader` 与 `python -m radar build`，用本地 HTTP 服务提供 public，再用安装了 Playwright 和 Chrome 的环境执行 `node tools/growth_probe.cjs http://127.0.0.1:18191`。探针仅使用隔离浏览器数据，模拟网络故障与安卓桥。
 
@@ -32,3 +32,20 @@ Android 1.8 WebView 与浏览器共用网页。前端见 radar/templates/base.ht
 - 工具加入实践使用本机 `peak.trials.v1`，移出不影响收藏。仓库已归档表示 Mac 已核对来源与提交。MCP 会归档登记的 GitHub 仓库，可能仅包含指南。App 不连接或授权 MCP。
 - Mac 还会从公开提交中提取有限的入口、模块文件名和工具标识，供模型核对用途。MCP 的 ref 指向注册记录，guide 可指向该提交的说明文档。外接盘 `01-Workspace/OpenSource/Trending/归档清单.md` 按仓库列出与本地提交对应的中文解读和待核实条目。
 - 离线测试 `python -m unittest tools.test_discovery`。在隔离测试站使用 `node tools/discovery_probe.cjs http://127.0.0.1:18192 /path/to/rankings.json` 检验已生成完整说明的快照，勿提交实际快照。
+
+## 个人图书馆 · 2026-12-21
+
+- 书房可从每周选书进入「只看站内全文」。当前候选目录 46 本，含 5 本正文。新增《论语》《孙子兵法》《呐喊》按 Project Gutenberg 23839、23864、27166 的中文原文件摘要固定版本，Mac 留存原件及说明，手机提供分篇正文。其他候选保留微信读书搜索。没有检索全网或获取需要购买的正文。
+- 选择有正文的书后自动尝试缓存。也可以在单书目录点「离线下载」，等显示完成后再断网。依赖 HTTPS、Service Worker 和可用存储。清除应用数据会移除缓存和未同步的内容。字号、字体、阅读背景、朗读定时在章首页，定时在开始朗读前设置。长按选择最多 500 字划线，跨段或重复文本可能只保留摘录或标记第一处。
+- 跨设备续读在两端的同一本书目录分别开启。经过原站点鉴权，按书同步进度、书签、章节笔记及划线，冲突时需选择合并。仅适用于个人站点，持有相同访问权限的客户端共享记录。关闭同步不删除远端副本。设备本机的收藏、基金、每周选择和实践记录不上传。
+- 「DeepSeek 陪读」只在提问、点整理或按书开启手动标记已读时自动整理后调用。每次问题不超过 400 字，正文最多 6000 字，长章抽样。每日共 20 次，失败也计数，按既有 DeepSeek 账号计费。自动整理会附加到章节笔记。摘要生成完毕前请保留页面。
+- 外接盘 01-Workspace/Books/导入 只接收本人允许同步的无加密 EPUB、带文字层的 PDF、UTF-8 TXT 和 Markdown，单本上限 32 MiB，最多 1500 篇和 400 万字符。直接放入文件，子目录和链接不读取。文件名作为标题。同步纯文字，排版与图片不导入，扫描件不做 OCR。原件留在 Mac。移除原件不会自动删除线上书或历史副本。
+- 脚本 tools/books_mac.py 默认只建本地书库，加 --sync 才通过原 Mac 榜单任务的 SSH 配置发送到 data/library。新书先在独立副本构建，再替换新增目录和书架索引。远端 data/reader-private 保留阅读记录，不在 public 下。Mac 在 Books/阅读笔记 按书回存 TXT 及 JSON 快照，自动覆盖生成，建议另存后编辑。
+- Mac 登录项 com.ypeak.radar-books 每 1800 秒检查一次，依赖指定外接盘和网络。日志在 ~/Library/Logs/PeakRadarBooks.log。重装时在项目下用 Python 3.12 执行下方命令，原有 com.ypeak.radar 需保留。勿提交成书、阅读记录或凭据。
+
+```sh
+python -m pip install --target "$HOME/.local/share/daily-radar/books-deps" pypdf==7.4.2
+python tools/install_books_agent.py
+```
+
+验证用 python -m unittest tools.test_library。在隔离站点副本生成 5 本书后，用临时口令 test-only 在 127.0.0.1:18193 启动 Flask，清空测试副本的模拟同步数据后执行 node tools/library_probe.cjs。勿在真实站点运行写入测试。

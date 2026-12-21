@@ -41,7 +41,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.map((n) => (n === CACHE ? null : caches.delete(n))));
+    await Promise.all(names.map((n) => (n === CACHE || !n.startsWith("radar-shell-") ? null : caches.delete(n))));
     await self.clients.claim();
   })());
 });

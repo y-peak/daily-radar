@@ -16,11 +16,13 @@ if(reader){
  const synth=window.speechSynthesis,btn=$('#voice');let speak=false;
  if(!synth||!window.SpeechSynthesisUtterance)btn.hidden=true;
  else{
- function stop(){speak=false;synth.cancel();btn.textContent='朗读本章'}
+ let timer;function stop(){clearTimeout(timer);speak=false;synth.cancel();btn.textContent='朗读本章'}
  btn.onclick=()=>{
  if(speak)return stop();
  const parts=$('.book-content').innerText.match(/[\s\S]{1,150}[。！？\n]|[\s\S]{1,150}/g)||[];
- speak=true;btn.textContent='停止朗读';
+ speak=true;const mins=Number($('#sleep-read')?.value);
+ if(mins)timer=setTimeout(stop,mins*60000);
+ btn.textContent='停止朗读';
  function next(){if(!speak||!parts.length)return stop();const u=new SpeechSynthesisUtterance(parts.shift());u.lang='zh-CN';u.onend=next;u.onerror=()=>{if(speak){stop();btn.textContent='语音不可用，点此重试'}};synth.speak(u)}next()};
  window.addEventListener('pagehide',stop);
  }
@@ -87,7 +89,7 @@ function book(){
  const last=Object.entries(read('radar.reading.v1')).filter(([,b])=>b.last).sort((a,b)=>b[1].at-a[1].at)[0];
  if(!last)return '';
  const [slug,b]=last;
- return '<a class="sheet inset bookbit" href="/reader/'+encodeURIComponent(slug)+'/'+encodeURIComponent(b.last)+'.html"><span class="spine">AI</span><div class="grow"><small>继续阅读 · '+esc(b.title)+'</small><h3>'+esc(b.lastTitle||b.last)+'</h3></div>→</a>'
+ return '<a class="sheet inset bookbit" href="/reader/'+encodeURIComponent(slug)+'/'+encodeURIComponent(b.last)+'.html"><span class="spine">读</span><div class="grow"><small>继续阅读 · '+esc(b.title)+'</small><h3>'+esc(b.lastTitle||b.last)+'</h3></div>→</a>'
 }
 function chips(k,arr,current){return '<div class="chipsx">'+arr.map(([v,l])=>'<button aria-pressed="'+(current===v)+'" class="'+(current===v?'on':'')+'" data-'+k+'="'+v+'">'+l+'</button>').join('')+'</div>'}
 // 按当前周榜顺序各取一个相关工具，保留真实来源，并避免同仓占满推荐。
@@ -148,7 +150,7 @@ function mine(){
    const native=window.RadarNative;
    if(native) version+=' · v'+esc(native.versionName())+(native.getAutoUpdate()?' · 自动更新已开':' · 自动更新已关');
  }catch {}
- app.innerHTML='<h1>我的</h1><div class="stack sheet inset">'+link('/reader/','我的书房')+link('#practice','实践与读书笔记')+link('#funds','自选基金与市场')+link('/settings/',version)+(window.RadarNative?link('/settings/#set-remind','规划与通知设置'):'')+(window.RadarNative?'':link('/app','下载 Android 客户端'))+'<small>收藏、基金列表、笔记与阅读进度保存在此设备。收藏记录保存的是当时的榜单数据。</small></div>'+heading('我的收藏 · '+Object.keys(saved).length,'#discover','去发现')+rows(Object.values(saved).reverse());
+ app.innerHTML='<h1>我的</h1><div class="stack sheet inset">'+link('/reader/','我的书房')+link('#practice','实践与读书笔记')+link('#funds','自选基金与市场')+link('/settings/',version)+(window.RadarNative?link('/settings/#set-remind','规划与通知设置'):'')+(window.RadarNative?'':link('/app','下载 Android 客户端'))+'<small>收藏和基金列表保存在此设备，阅读记录可按书开启同步。收藏记录保存的是当时的榜单数据。</small></div>'+heading('我的收藏 · '+Object.keys(saved).length,'#discover','去发现')+rows(Object.values(saved).reverse());
 }
 function fundPage(){
  app.innerHTML='<h1>自选基金</h1><p>按基金代码关注已公布的单位净值，无需输入金额。</p><form id="addfund" class="sheet inset"><input name="code" inputmode="numeric" required pattern="[0-9]{6}" maxlength="6" placeholder="6 位基金代码"><input name="title" required maxlength="32" placeholder="自定义名称（含份额类别）"><button class="solid">加入关注</button><small>查询时仅将代码发送给本站及东方财富。覆盖场外基金，非实时行情。</small></form><div class="stack" id="fundlist"></div>'+heading('市场跟踪','/market_flow/','市场概览')+link('/watchlist/','查看原有自选股');

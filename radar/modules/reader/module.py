@@ -30,6 +30,8 @@
 from __future__ import annotations
 
 import hashlib
+import html as escape_html
+import json
 import re
 from datetime import datetime, timezone
 from typing import Any
@@ -129,6 +131,22 @@ class Reader(Module):
                 "order": book.get("order", 100),
                 "chapters": chapters,
             })
+        for src in sorted((ctx.config.data_dir/'library').glob('*.json')):
+            item = json.loads(src.read_text())
+            if not re.fullmatch(r'pg-[0-9]{5}|local-[a-f0-9]{20}',src.stem) or item['slug'] != src.stem:
+                raise ValueError('Invalid library id')
+            chapters = []
+            for i,(title,text) in enumerate(item['parts']):
+                chapters.append(dict(slug=f'part-{i+1:03}',title=title,chars=len(text),
+                    chars_text=_wan(len(text)),minutes=_minutes(len(text)),
+                    duration_text=_dur(_minutes(len(text))),hash=_sha(text),figures=0,toc=[]))
+            inventory.append(dict(slug=src.stem,title=item['title'],author=item['author'],
+                subtitle=item['topic'],repo=item['source'],license='个人导入' if not item['source'] else 'Project Gutenberg',
+                commit=item['digest'],plain=True,order=5 if item['source'] else 1,accent='green',
+                summary={'pg-23839':'从学习、交友和处世出发，读一则，想一件自己的事。',
+                         'pg-27166':'从《狂人日记》到《故乡》，留意叙述者如何改变你看待人物的方式。',
+                         'pg-23864':'从选择时机、估计成本和理解对手，重新思考有限资源的使用。'
+                         }.get(src.stem,'从 Mac 导入的纯文字阅读版，原件保存在外接盘。'),chapters=chapters))
         if not inventory or all(not b["chapters"] for b in inventory):
             raise RuntimeError("书架上没有任何可读章节：检查 radar/static/books/ 是否已落地")
         return {"books": inventory, "problems": problems}
@@ -198,7 +216,7 @@ class Reader(Module):
             lines.append("")
         if totals.get("problems"):
             lines += [f"> ⚠️ 有 {totals['problems']} 处内容问题（缺章或文件异常），详见日志。", ""]
-        lines.append("> 书稿按 commit 钉死，正文与插图均离线保存在本站，"
+        lines.append("> 书稿按来源版本归档，阅读正文保存在本站，"
                      "不依赖上游仓库可达。")
         return "\n".join(lines)
 
@@ -239,12 +257,21 @@ class Reader(Module):
             chapters_meta = book.get("chapters") or []
 
             rendered: list[dict] = []
+            parts = None
+            if book.get("plain"):
+                parts = json.loads((cfg.data_dir/"library"/(slug+".json")).read_text())["parts"]
             for idx, meta in enumerate(chapters_meta):
-                path = source_dir / meta["file"]
-                if not path.is_file():
-                    continue
-                text = path.read_text(encoding="utf-8")
-                html, headings = mdbook.render(text, img_prefix=prefix)
+                if parts is not None:
+                    text = parts[idx][1]
+                    html = "".join("<p>"+escape_html.escape(line.strip())+"</p>"
+                                   for line in text.splitlines() if line.strip())
+                    headings = []
+                else:
+                    path = source_dir / meta["file"]
+                    if not path.is_file():
+                        continue
+                    text = path.read_text(encoding="utf-8")
+                    html, headings = mdbook.render(text, img_prefix=prefix)
                 prev_c = chapters_meta[idx - 1] if idx > 0 else None
                 next_c = chapters_meta[idx + 1] if idx + 1 < len(chapters_meta) else None
                 ctx_ch = {

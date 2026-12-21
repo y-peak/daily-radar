@@ -1746,7 +1746,7 @@
   }
 
   function readSave(state) {
-    try { localStorage.setItem(READ_KEY, JSON.stringify(state)); } catch (e) {}
+    try { localStorage.setItem(READ_KEY, JSON.stringify(state)); window.dispatchEvent(new Event("reading-change")); } catch (e) {}
   }
 
   function readBook(state, book, bookTitle) {
@@ -1958,6 +1958,7 @@
     var btnText = document.getElementById("mark-read-text");
 
     /* 进页面就先落一次"最近在读"，这样即使没读完，书架上的续读入口也是对的 */
+    window.peakPriorBook = readStore()[book] || {};
     readTouch(book, bookTitle, chapter, chapterTitle);
 
     /* ---- 小节标题：只用来给位置/书签起一个"认得出来"的名字 ---- */

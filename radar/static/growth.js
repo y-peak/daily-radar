@@ -56,7 +56,7 @@
     exercise = picked?.task || prompts[ctx.seed % prompts.length][2];
   }
   function source(b) {
-    return b.slug ? '<a class="source" href="/reader/'+b.slug+'/">站内阅读 →</a>' :
+    return b.slug ? '<a class="source" href="/reader/'+b.slug+'/">读全文 →</a>' :
       '<a class="source" target="_blank" rel="noreferrer" href="https://weread.qq.com/web/search/books?keyword='+encodeURIComponent(b.title)+'">微信读书搜书 ↗</a>';
   }
   function goal() {
@@ -77,7 +77,7 @@
     return '<div class="lineup"><h1>我的成长</h1>'+goal()+'</div>'+hero()+
       '<div class="split"><section><div class="heading lineup"><h2>阅读</h2><a href="/reader/">我的书房 →</a></div>'+
       (picked?'<div class="sheet inset"><small>本周选读 · '+picked.author+'</small><h3>'+picked.title+'</h3>'+source(picked)+'</div>':'')+
-      (resume || (!picked?'<a class="sheet inset bookbit" href="/reader/"><span class="spine">AI</span><div class="grow"><small>站内书架</small><h3>AI Agent 与 AI Infra</h3></div>→</a>':''))+
+      (resume || (!picked?'<a class="sheet inset bookbit" href="/reader/"><span class="spine">书</span><div class="grow"><small>站内书架</small><h3>技术、文学与思想</h3></div>→</a>':''))+
       '</section><section><div class="heading lineup"><h2>今日一问</h2><small>'+topic+'</small></div>'+
       '<div class="sheet inset"><h3>'+question+'</h3>'+note('day.'+ctx.today,'写下今天的想法')+'</div></section></div>'+
       '<div class="heading lineup"><h2>本周实践</h2><a href="/#practice">去记录 →</a></div>'+
@@ -113,23 +113,23 @@
   function choose(index) {
     refresh();
     const topic = topics[index];
-    const mixed = index==='mix';
+    const mixed = index==='mix', available=index==='full';
     const intro = '<div class="lineup"><h1>每周选书</h1><a class="source" href="/reader/">书房 →</a></div>';
-    if (!topic && !mixed) {
+    if (!topic && !mixed && !available) {
       return intro+(picked?'<h2 class="heading">本周选读</h2>'+card(picked):'')+
         '<h2 class="heading">'+(picked?'想换个方向？':'这周对什么感兴趣？')+'</h2>'+
         '<p>每周日 20:00 更新。每周选 0～1 本，每月目标 3 本。</p>'+
         '<div class="topics">'+topics.map((t,i)=>'<a href="/#pick/'+i+'">'+t+' <span>↗</span></a>').join('')+
-        '<a href="/#pick/mix">跨领域看看 <span>↗</span></a></div>'+
+        '<a href="/#pick/full">只看站内全文 <span>↗</span></a><a href="/#pick/mix">跨领域看看 <span>↗</span></a></div>'+
         '<div class="actions">'+action('skip',picked?'本周先不选，保留书架记录':'这周先跳过')+'<a href="/reader/">回书房继续读 →</a></div>';
     }
-    const pool = books.filter(b=> b!==picked && (mixed||b.topic===topic) &&
+    const pool = books.filter(b=> b!==picked && (available?!!b.slug:(mixed||b.topic===topic)) &&
       !['不感兴趣','读完','在读','暂时搁置'].includes(records[b.title]?.status));
     const offset = (ctx.seed+batch*3)%Math.max(1,pool.length);
     const ordered = pool.slice(offset).concat(pool.slice(0,offset));
     const candidates = (mixed ? ordered.filter((b,i)=>ordered.findIndex(x=>x.topic===b.topic)===i) : ordered).slice(0,3);
-    return intro+'<div class="lineup heading"><h2>'+(topic||'跨领域')+'</h2><a href="/#choose">换个方向</a></div>'+
-      '<p>站外书目提供导读和搜索入口，版本与可读范围以平台为准。</p>'+
+    return intro+'<div class="lineup heading"><h2>'+(available?'站内全文':topic||'跨领域')+'</h2><a href="/#choose">换个方向</a></div>'+
+      '<p>选中有全文的书后会尝试离线下载。其他书目可去微信读书搜索。</p>'+
       (picked?'<p>改选后，《'+picked.title+'》仍保留在书房。</p>':'')+
       '<div class="picks">'+(candidates.map(b=>card(b,true)).join('')||'<p>这个方向暂时没有新候选，可到书房调整阅读状态。</p>')+'</div>'+
       '<div class="actions">'+(pool.length>3?action('batch','换一批'):'')+action('skip','这周先跳过')+'</div>';
@@ -143,7 +143,7 @@
         const group = saved.filter(b=>records[b.title].status===s);
         return group.length?'<details class="group" '+(s==='在读'?'open':'')+'><summary>'+s+' · '+group.length+'</summary>'+
           group.map(b=>card(b)).join('')+'</details>':'';
-      }).join(''):'')+'<p>仅手动标为「读完」的书计入本月，选书和笔记保存在此设备。</p>';
+      }).join(''):'')+'<p>手动标为「读完」后计入本月。选书记录保存在此设备。</p>';
   }
   function redraw() {
     if (shelf) library();
@@ -185,7 +185,7 @@
     })) return;
     if (op==='skip' || op==='pick') location.href = op==='skip'?'/#today':'/#choose';
     if (shelf || location.hash==='#choose' || op==='later' || op==='hide') redraw();
-    if (op==='pick') scrollTo(0,0);
+    if (op==='pick') { scrollTo(0,0); if (b.slug) window.peakDownload?.(b.slug); }
   });
   if (shelf) {
     library();

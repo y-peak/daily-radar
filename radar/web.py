@@ -137,6 +137,8 @@ def create_app(root: Path | None = None) -> Flask:
              or cfg.section("server").get("token") or "").strip()
 
     app = Flask(__name__, static_folder=None)
+    from radar.library import register
+    register(app, cfg, token)
     public = cfg.public_dir
 
     # 生产环境 TLS 由 nginx 终结，它转发过来的请求是明文 HTTP，

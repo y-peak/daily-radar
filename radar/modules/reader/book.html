@@ -75,10 +75,10 @@
 <section class="panel">
   <h2>出处</h2>
   <ul class="meta-list">
-    <li><span>仓库</span><a href="{{ book.get('repo', '#') }}" target="_blank" rel="noopener">{{ book.get('repo', '') }}</a></li>
+    {% if book.repo %}<li><span>来源</span><a href="{{ book.get('repo', '#') }}" target="_blank" rel="noopener">{{ book.get('repo', '') }}</a></li>{% endif %}
     <li><span>作者</span>{{ book.get('author', '') }}</li>
     <li><span>许可</span>{{ book.get('license', '') }}</li>
     <li><span>版本</span><code>{{ (book.get('commit') or '')[:12] }}</code></li>
   </ul>
-  <p class="hint">本站保存的是该 commit 下的正文与插图快照，不随上游变化。</p>
+  <p class="hint">{{ '纯文字阅读版，原文件保存在 Mac 外接盘。' if book.plain else '正文与插图来自上面标注的仓库版本。' }}</p>
 </section>
