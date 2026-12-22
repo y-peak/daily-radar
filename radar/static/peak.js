@@ -84,17 +84,19 @@ function openReport(r,push=true){
  const action=trials[r.url]?'<a href="#practice">已加入实践 →</a>':'<button data-add>＋ 加入实践</button>';
  currentTool=r;
  report.innerHTML='<header><button data-back autofocus>‹ 返回</button><span>'+kind+'详解</span>'+action+'</header>'+
-  '<main><div class="report-lead"><small>'+esc(a.group||kind)+'　/　'+esc(label)+'</small>'+
+  '<main><div class="report-lead"><small>'+esc(a.group||kind)+'　/　'+esc(label)+(d.thinking==='high'?' · 深度思考':'')+'</small>'+
   '<h2 id="report-title">'+esc(r.name)+'</h2><p>'+esc(summary(r))+'</p></div>'+
   (a.deep?'':'<p class="report-note">这条目前只有简要资料，尚未生成详解。</p>')+
   section('解决什么问题',d.problem)+section('适合谁',d.audience)+
   section('一次完整的使用场景',d.workflow||a.example||daily(r)?.ai_detail)+
   section(d.review?'源码里的关键设计':d.files?.length?'从源码结构看实现':sk?'技能如何组织任务':'工作方式',d.design)+
   (files?'<div class="report-files"><b>对应代码 · '+esc(a.rev?.slice(0,8))+'</b>'+files+'</div>':'')+
+  section('什么时候值得用',d.tradeoff)+
   section('做独立产品可以借鉴什么',d.lesson)+section('使用前要知道',d.limits||a.needs||daily(r)?.ai_usage)+
   (!d.review&&d.limits&&a.needs?section('使用条件',a.needs):'')+
   '<section class="report-sources"><h3>资料与出处</h3><small>'+esc(docLabels[a.kind]||'公开资料')+
   (d.review?' · 已核对所列代码片段':d.model?' · DeepSeek Flash 解读':'')+
+  (d.thinking==='high'?(d.review?' · 选型建议由 DeepSeek Flash 深度思考生成':' · 高强度思考'):'')+
   (d.files?.length&&!d.review?' · 静态抽取文件与函数标识':'')+
   (a.rev?' · 归档 '+esc(a.rev.slice(0,8)):'')+(mcp?' · v'+esc(r.version):'')+
   (d.at?' · '+esc(d.at.slice(0,10)):'')+(a.previous||r.previous?' · 沿用上次资料':'')+

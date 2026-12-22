@@ -31,4 +31,7 @@ def apply(snapshot):
     for (repo,rev),note in NOTES.items():
         info=snapshot['insights'].get('https://github.com/'+repo,{})
         if info.get('rev')==rev:
+            extra=info.get('deep',{})
             info['deep']=dict(note,review=True,at='2026-12-22')
+            if extra.get('thinking')=='high' and extra.get('tradeoff'):
+                info['deep'].update({k:extra[k] for k in ('tradeoff','thinking','model','at')})

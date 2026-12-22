@@ -23,17 +23,30 @@ FIELDS=('problem','audience','workflow','design','lesson','limits')
 OUTPUT=1250
 
 
-def generate(llm,user):
-    result=llm._post(dict(model=d.MODEL,messages=[dict(role='system',content=SYSTEM),dict(role='user',content=user)],
-                          thinking={'type':'disabled'},temperature=0.2,response_format={'type':'json_object'},
-                          max_tokens=OUTPUT,stream=False))
+THINK_OUTPUT=6144
+THINK_SYSTEM=SYSTEM+(
+    '重点条目另加一个中文字段 tradeoff，约100至180字。用一个具体场景比较采用这个方案和更简单做法的取舍，'
+    '指出能从所给证据确认什么、还要验证什么，并给出值得采用的判断条件。'
+    '有代码索引时关注关键设计的边界和失败情况。只有技能说明时分析任务约束，不臆测内部实现。'
+    '仅写结论和证据，不输出推理过程。')
+
+
+def generate(llm,user,thinking=False):
+    options=(dict(thinking={'type':'enabled'},reasoning_effort='high',max_tokens=THINK_OUTPUT)
+             if thinking else dict(thinking={'type':'disabled'},temperature=0.2,max_tokens=OUTPUT))
+    system=THINK_SYSTEM if thinking else SYSTEM
+    result=llm._post(dict(model=d.MODEL,messages=[dict(role='system',content=system),dict(role='user',content=user)],
+                          response_format={'type':'json_object'},stream=False,**options))
     choice=result['choices'][0]
     obj=json.loads(choice['message']['content'])
     if choice['finish_reason']!='stop' or not isinstance(obj,dict):
         raise ValueError()
-    text={k:obj[k].strip() for k in FIELDS}
+    fields=FIELDS+('tradeoff',) if thinking else FIELDS
+    text={k:obj[k].strip() for k in fields}
     if any(not re.search('[一-龥]',v) or len(v)>450 or re.search(r'https?://|[<>]|\b(?:curl|sudo|npx)\b',v,re.I) for v in text.values()):
         raise ValueError()
+    if thinking:
+        text['thinking']='high'
     use=result['usage']
     return text,int(use['prompt_tokens']),int(use['completion_tokens'])
 
@@ -41,18 +54,22 @@ def generate(llm,user):
 def prepare(snapshot,payload):
     # Prioritize the leading ranks from each period before the long tail.
     rows=list(d.ordered(snapshot))
-    top={r['url'] for b in snapshot['boards'].values() for r in b[:10]}
+    top={r['url'] for b in snapshot['boards'].values() for r in b[:10] if r.get('state')=='saved'}
     for r in sorted(rows,key=lambda x:(x['url'] not in top,x['url'] not in payload['rows'])):
         url=r['url']
         a=snapshot['insights'].get(url,{})
         if not a.get('summary') or url not in payload['rows']:
             continue
         evidence=payload['rows'][url]
+        thinking=bool(url in top and a.get('rev') and a['kind'] in ('readme','skill-file')
+                      and not a.get('previous') and (evidence.get('doc') or evidence.get('files')))
         info=dict(name=r['name'],kind=a['kind'],description=r.get('desc','')[:400],
                   **{k:a.get(k) for k in ('summary','example','needs','rev','ref')},**evidence)
         user=d.prompts.wrap_untrusted(json.dumps(info,ensure_ascii=False))
-        key=hashlib.sha256((d.MODEL+SYSTEM+url+user).encode()).hexdigest()
-        yield url,key,user,evidence['files']
+        # Keep legacy keys for normal reads. A promotion must never reuse a non-thinking answer.
+        system='high:'+THINK_SYSTEM if thinking else SYSTEM
+        key=hashlib.sha256((d.MODEL+system+url+user).encode()).hexdigest()
+        yield url,key,user,evidence['files'],thinking
 
 
 def main():
@@ -61,7 +78,7 @@ def main():
     llm=d.LLM(cfg.section('llm'))
     if not (llm.available and llm.provider=='deepseek' and llm.base_url=='https://api.deepseek.com'):
         raise SystemExit('DeepSeek unavailable')
-    llm.timeout=60
+    llm.timeout=150
     directory=cfg.data_dir
     payload=json.loads(sys.stdin.buffer.read(8000000))
     target=directory/'rankings.json'
@@ -84,19 +101,20 @@ def main():
             month=d.now().strftime('%Y-%m')
             usage=ledger.setdefault(month,dict(input=0,output=0,requests=0,reserved=0))
             batch=[]
-            for url,key,user,files in misses[i:i+6]:
-                ceiling=(len((SYSTEM+user).encode())+256)*2+OUTPUT*8
+            for url,key,user,files,thinking in misses[i:i+6]:
+                system=THINK_SYSTEM if thinking else SYSTEM
+                ceiling=(len((system+user).encode())+256)*2+(THINK_OUTPUT if thinking else OUTPUT)*8
                 if usage['reserved']+ceiling>d.MONTH_LIMIT:
                     break
                 usage['reserved']+=ceiling
                 usage['requests']+=1
-                batch.append((key,user,ceiling))
+                batch.append((key,user,ceiling,thinking))
             if not batch:
                 break
             d.save(cost,ledger)
-            jobs=[pool.submit(generate,llm,user) for _,user,_ in batch]
+            jobs=[pool.submit(generate,llm,user,think) for _,user,_,think in batch]
             before=failed
-            for (key,_,ceiling),job in zip(batch,jobs):
+            for (key,_,ceiling,_),job in zip(batch,jobs):
                 try:
                     item,inp,out=job.result()
                 except Exception:
@@ -116,7 +134,7 @@ def main():
         latest=d.read(target,{})
         if latest['time']!=snapshot['time'] or latest['boards']!=snapshot['boards']:
             raise SystemExit('Snapshot superseded')
-        for url,key,_,files in queue:
+        for url,key,_,files,_ in queue:
             if key in cache and url in latest['insights']:
                 refs=[dict(path=f['path'],line=f['symbols'][0]['line']) for f in files]
                 latest['insights'][url]['deep']=dict(cache[key],files=refs)
