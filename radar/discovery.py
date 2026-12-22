@@ -207,6 +207,12 @@ def main():
             prior = old.get('insights',{}).get(url,{})
             if prior.get('summary') and not built['insights'].get(url,{}).get('summary'):
                 built['insights'][url] = dict(prior,previous=True)
+            current = built['insights'].get(url,{})
+            if prior.get('deep') and all(current.get(k)==prior.get(k) for k in
+                                          ('rev','ref','guide','summary','example','needs','kind')):
+                current['deep'] = prior['deep']
+        from radar.source_notes import apply
+        apply(built)
         built['analysis']['explained'] = sum(bool(x.get('summary')) for x in built['insights'].values())
         save(published,built)
 

@@ -19,32 +19,35 @@ const d=JSON.parse(fs.readFileSync(file));
     await page.waitForSelector('.tool-card');
     const first=page.locator('.tool-card').first();
     const firstUrl=d.boards['github-weekly'][0].url;
-    await page.route(firstUrl,route=>route.fulfill({body:'Mock project'}));
-    await first.locator('h3').tap();
-    await page.waitForURL(firstUrl);
+    const dialog=page.locator('.tool-report');
+    const back=async()=>{await click('[data-back]');await dialog.waitFor({state:'hidden'})};
+    await first.locator('strong').tap();
+    await dialog.waitFor();
+    assert.equal(await dialog.locator('.report-sources a').first().getAttribute('href'),firstUrl);
+    if(d.insights[firstUrl].deep)assert((await dialog.locator('section').count())>=7);
+    assert.equal(page.url(),base+'/#discover');
     await page.goBack();
+    await dialog.waitFor({state:'hidden'});
     await first.locator('.purpose').tap();
-    assert(await first.locator('.tool-info[open]').count());
-    await first.locator('.tool-toggle').tap();
-    assert.equal(await first.locator('.tool-info[open]').count(),0);
+    await back();
     for(const kind of ['github','skills']){
       await click('[data-type='+kind+']');
       for(const period of ['daily','monthly','weekly']){
         await click('[data-period='+period+']');
         const rows=d.boards[kind+'-'+period];
         assert.equal(await count(),rows.length);
-        assert.deepEqual(await page.locator('.tool-entry').evaluateAll(nodes=>nodes.map(n=>n.href)),rows.map(x=>x.url));
-        assert.deepEqual(await page.locator('.tool-card h3').allTextContents(),rows.map(x=>x.name));
+        assert.deepEqual(await page.locator('.tool-card .tool-entry strong').allTextContents(),rows.map(x=>x.name));
         assert.deepEqual(await page.locator('.purpose').allTextContents(),rows.map(x=>d.insights[x.url].summary));
       }
     }
     await page.fill('#find','视频');
     assert(await count()>0 && await count()<100);
     await page.fill('#find','hyperframes');
-    await click('.tool-card summary');
-    await click('.tool-card details details summary');
+    await click('.tool-card .tool-entry');
     assert(await page.locator('.relative-tool').count()>0);
-    await click('[data-trial]');
+    await click('[data-add]');
+    await back();
+    assert.equal(await page.inputValue('#find'),'hyperframes');
     await click('.mark');
     await click('[data-tab=practice]');
     await page.waitForSelector('[data-untry]');
@@ -57,7 +60,9 @@ const d=JSON.parse(fs.readFileSync(file));
     await click('[data-tab=discover]');
     await click('[data-type=mcp]');
     assert.equal(await count(),d.mcps.length);
-    assert.equal(await first.locator('.tool-entry').getAttribute('href'),d.mcps[0].url);
+    await click('.tool-entry');
+    assert.equal(await dialog.locator('.report-sources a').first().getAttribute('href'),d.mcps[0].url);
+    await back();
     assert.equal(await page.locator('[data-period]').count(),0);
     await click('[data-type=picks]');
     assert(await count()>0);
@@ -65,7 +70,9 @@ const d=JSON.parse(fs.readFileSync(file));
     await page.setViewportSize({width:320,height:720});
     for(const kind of ['github','skills','mcp','picks']){
       await click('[data-type='+kind+']');
-      await click('.tool-card summary');
+      await click('.tool-card .tool-entry');
+      assert(await dialog.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+      await back();
       assert(!await page.evaluate(()=>[...document.querySelectorAll('.wrap,.tool-card,.tool-search')].some(x=>x.scrollWidth>x.clientWidth+1)));
     }
     await page.route('**/api/rankings',route=>route.abort());
