@@ -8,7 +8,7 @@ const d=JSON.parse(fs.readFileSync(file));
 (async()=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
-    const page=await browser.newPage({viewport:{width:360,height:800},serviceWorkers:'block'});
+    const page=await browser.newPage({viewport:{width:360,height:800},hasTouch:true,serviceWorkers:'block'});
     page.setDefaultTimeout(4500);
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
@@ -17,12 +17,23 @@ const d=JSON.parse(fs.readFileSync(file));
     const count=()=>page.locator('.tool-card').count();
     await page.goto(base+'/#discover');
     await page.waitForSelector('.tool-card');
+    const first=page.locator('.tool-card').first();
+    const firstUrl=d.boards['github-weekly'][0].url;
+    await page.route(firstUrl,route=>route.fulfill({body:'Mock project'}));
+    await first.locator('h3').tap();
+    await page.waitForURL(firstUrl);
+    await page.goBack();
+    await first.locator('.purpose').tap();
+    assert(await first.locator('.tool-info[open]').count());
+    await first.locator('.tool-toggle').tap();
+    assert.equal(await first.locator('.tool-info[open]').count(),0);
     for(const kind of ['github','skills']){
       await click('[data-type='+kind+']');
       for(const period of ['daily','monthly','weekly']){
         await click('[data-period='+period+']');
         const rows=d.boards[kind+'-'+period];
         assert.equal(await count(),rows.length);
+        assert.deepEqual(await page.locator('.tool-entry').evaluateAll(nodes=>nodes.map(n=>n.href)),rows.map(x=>x.url));
         assert.deepEqual(await page.locator('.tool-card h3').allTextContents(),rows.map(x=>x.name));
         assert.deepEqual(await page.locator('.purpose').allTextContents(),rows.map(x=>d.insights[x.url].summary));
       }
@@ -42,9 +53,11 @@ const d=JSON.parse(fs.readFileSync(file));
     await click('[data-tab=mine]');
     await page.waitForSelector('.tool-card');
     assert.equal(await count(),1);
+    assert(await first.locator('.tool-entry').isVisible());
     await click('[data-tab=discover]');
     await click('[data-type=mcp]');
     assert.equal(await count(),d.mcps.length);
+    assert.equal(await first.locator('.tool-entry').getAttribute('href'),d.mcps[0].url);
     assert.equal(await page.locator('[data-period]').count(),0);
     await click('[data-type=picks]');
     assert(await count()>0);

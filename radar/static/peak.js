@@ -38,7 +38,8 @@ const docLabels = {'readme':'Mac · README','skill-file':'Mac · SKILL.md',
 const insight = r => data.insights?.[r.url] || r.insight || {};
 const daily = r => category(r)==='github' && (brief.repos||[]).find(x=>x.full_name===r.repo);
 const summary = r => insight(r).summary || daily(r)?.ai_tagline || daily(r)?.what || r.desc || '资料不足，功能待核实';
-const safeSource = (url,title) => /^https:\/\/(github\.com|skills\.sh|registry\.modelcontextprotocol\.io|raw\.githubusercontent\.com)\//.test(url)?link(url,title):'';
+const allowedSource = url => /^https:\/\/(github\.com|skills\.sh|registry\.modelcontextprotocol\.io|raw\.githubusercontent\.com)\//.test(url);
+const safeSource = (url,title) => allowedSource(url)?link(url,title):'';
 let group='', connections=new Map(), trials=read('peak.trials.v1',{}), offline=false;
 function connect(){
  connections=new Map();
@@ -66,19 +67,22 @@ function row(r,i){
  const pos=mcp||page==='mine'||tab==='picks'?'':String(i+1).padStart(2,'0')+'　';
  const trial=trials[r.url]?'<a href="#practice">已加入实践 →</a>':
     '<button data-trial="'+items.length+'">＋ 加入实践</button>';
+ const title='<h3>'+esc(r.name)+'</h3>';
+ const destination=mcp?'注册记录':sk?'技能原文':'项目主页';
+ const entry=allowedSource(r.url)?'<a class="tool-entry" rel="noreferrer" href="'+esc(r.url)+'">'+title+'<span>'+destination+' ↗</span></a>':title;
  return '<article class="tool-card"><div class="lineup"><small>'+pos+esc(metric)+'</small>'+
     (a.group?'<span class="tagx">'+esc(a.group)+'</span>':'')+mark(r)+'</div>'+
-    '<h3>'+esc(r.name)+'</h3><p class="purpose">'+esc(summary(r))+'</p>'+
-    (tab==='picks'?'<p class="picked-example">'+esc(a.example)+'</p>':'')+
+    entry+'<details class="tool-info"><summary><span class="purpose">'+esc(summary(r))+'</span>'+
+    (tab==='picks'?'<span class="picked-example">'+esc(a.example)+'</span>':'')+
     '<small>'+esc(tag)+(r.state==='saved'?'　·　仓库已归档':'')+'</small>'+
-    '<details><summary>用法与来源'+(related.length?'　·　同仓 '+related.length+' 项':'')+'</summary>'+
+    '<span class="tool-toggle">用法与来源'+(related.length?'　·　同仓 '+related.length+' 项':'')+'</span></summary>'+
     field('使用场景',a.example||detail?.ai_detail)+field('使用条件',a.needs||(!a.summary&&detail?.ai_usage)||'资料未说明，使用前请核实依赖和费用。')+
     (sk&&!r.repo?'<p>站外发布，未匹配 GitHub 仓库。请先核对作者和权限。</p>':'')+
     (r.desc&&summary(r)!==r.desc?field('原始简介',r.desc):'')+
     '<p class="basis">'+esc(evidence)+(a.rev?' · '+esc(a.rev.slice(0,8)):'')+
     (a.analyzed?' · '+esc(a.analyzed.slice(0,10)):'')+(a.previous||r.previous?' · 沿用上次分析':'')+
     (mcp?' · v'+esc(r.version)+' · 核对于 '+esc(r.checked?.replace('T',' ')):'')+'</p>'+
-    '<div class="tool-links">'+safeSource(r.url,mcp?'注册记录':sk?'技能原文':'项目主页')+source+
+    '<div class="tool-links">'+source+
     (r.source!==r.url?safeSource(r.source,sk||mcp?'源仓库':'榜单来源'):'')+trial+'</div>'+
     (related.length?'<details><summary>同仓项目与技能</summary>'+related.map(x=>
       '<div class="relative-tool">'+safeSource(x.url,x.name)+'<p>'+esc(summary(x))+'</p></div>').join('')+'</details>':'')+

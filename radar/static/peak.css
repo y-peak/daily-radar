@@ -145,9 +145,17 @@ body.peak{--bg:#f6f6f0;--surface:#fff;--surface-2:#f0f2ed;--surface-3:#e7ebe4;--
 #peak-app .tool-card .lineup{justify-content:flex-start;gap:5px}
 #peak-app .tool-card .lineup small{font-weight:650;color:var(--brand)}
 #peak-app .tool-card .mark{margin-left:auto}
-#peak-app .tool-card h3{font-size:18px;margin-top:4px}
+#peak-app .tool-card h3{font-size:18px;overflow-wrap:anywhere;min-width:0}
+#peak-app .tool-entry{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:10px}
+#peak-app .tool-entry span{flex:none;color:var(--brand);font-weight:600;font-size:13px}
+#peak-app .tool-info>summary{display:block;list-style:none;font-size:15px;font-weight:400;color:var(--text)}
+#peak-app .tool-info>summary::-webkit-details-marker{display:none}
+#peak-app .tool-info .purpose,#peak-app .tool-info .picked-example{display:block}
+#peak-app .tool-toggle{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:600;color:var(--brand)}
+#peak-app .tool-toggle::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#peak-app .tool-info[open] .tool-toggle::before{transform:rotate(45deg)}
 #peak-app .tool-card .purpose{color:var(--text);font-size:16px;line-height:1.68;margin:7px 0}
-#peak-app .tool-card summary{color:var(--brand);font-weight:550;font-size:14px}
+#peak-app .tool-card details details summary{color:var(--brand);font-weight:550;font-size:14px}
 #peak-app .tool-card details[open]{padding-bottom:10px}
 #peak-app .tool-card details p{margin:0 0 10px}
 #peak-app .tool-card b{display:block;font-size:13px;color:var(--text)}
