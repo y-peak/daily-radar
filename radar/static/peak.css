@@ -121,7 +121,7 @@ body.peak{--bg:#f6f6f0;--surface:#fff;--surface-2:#f0f2ed;--surface-3:#e7ebe4;--
 .peak .actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #peak-app .actions button,#growth-shelf .actions button,.peak .actions select{background:var(--surface-2);border-radius:12px;padding:10px 12px;min-height:44px;font-size:14px;font-weight:600;border:0;color:var(--brand);cursor:pointer}
 #peak-app .actions .primary-pick{background:var(--ink);color:var(--lime)}
-.peak textarea[data-note]{width:100%;display:block;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font:inherit;font-size:16px;border-radius:12px;line-height:1.55;padding:12px;resize:vertical;margin-top:10px;scroll-margin-bottom:112px}
+.peak textarea[data-note],#peak-app .advice textarea{width:100%;display:block;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font:inherit;font-size:16px;border-radius:12px;line-height:1.55;padding:12px;resize:vertical;margin-top:10px;scroll-margin-bottom:112px}
 .peak .entry{white-space:pre-wrap}
 #peak-app .stack .ext{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:15px;border-bottom:1px solid var(--border)}
 #peak-app .stack .ext::after{content:'›';font-size:21px}
@@ -233,3 +233,20 @@ body.reading-tool{overflow:hidden}
   .peak .panel.set-intro{padding:16px;gap:12px}
   .peak .set-intro p{font-size:12px}
 }
+
+/* Weekly reading choices */
+#peak-app .intents a{gap:6px;min-height:54px;padding:14px 12px}
+#peak-app .intents span{font-size:13px}
+#peak-app .month-path{margin:20px 0;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:18px}
+.tracks{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.tracks span{font-size:13px;border-radius:20px;background:var(--surface-2);color:var(--text-dim);padding:6px 12px}
+.tracks .covered,.peak .actions.feedback button[aria-pressed=true]{background:var(--ink)!important;color:var(--lime)!important}
+#peak-app .month-path summary,#peak-app .advice summary{color:var(--brand);font-weight:600;cursor:pointer;line-height:46px;min-height:46px}
+#peak-app .advice[open]{background:var(--surface);border-radius:14px;padding:2px 14px 14px;margin:10px 0}
+#peak-app .advice p{font-size:13px;color:var(--text-dim)}
+#peak-app .intent{color:var(--brand);font-size:13px;font-weight:700;margin-bottom:6px}
+#peak-app .pick-why{font-size:14px;background:var(--surface-2);border-radius:12px;padding:10px 12px;margin-top:12px;color:var(--text-dim)}
+#peak-app .pick-why p{font-weight:600;color:var(--text)}
+#peak-app .picks .selection{min-width:0}
+.peak .actions.feedback{margin:10px 0}
+@media(max-width:355px){#peak-app .intents{grid-template-columns:1fr}}

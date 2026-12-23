@@ -6,8 +6,10 @@
   const shelf = root.id === 'growth-shelf';
   const key = 'peak.growth.v1';
   const topics = Object.keys(window.readingList);
-  const books = topics.flatMap(topic => window.readingList[topic].map(
+  const plan=window.readingPlan;
+  const catalog = topics.flatMap(topic => window.readingList[topic].map(
     ([title,author,summary,task,slug]) => ({topic,title,author,summary,task,slug})));
+  let books=catalog;
   const find = title => books.find(b => b.title === title);
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const statuses = ['在读','待获取','想读','读完','暂时搁置','不感兴趣'];
@@ -45,7 +47,7 @@
       return false;
     }
   }
-  let ctx, state, records, current, picked, done, exercise, batch = 0;
+  let ctx, state, records, current, picked, done, exercise, rotate = false;
   function selections() {
     if(window.peakSelections)return window.peakSelections();
     try{return JSON.parse(localStorage.getItem('library.picks'))||{chosen:[],ready:[]}}catch{return {chosen:[],ready:[]}}
@@ -54,6 +56,17 @@
     ctx = period();
     state = load() || {};
     records = {...state.books};
+    const imports=new Map();
+    for(const row of selections().imports||[]){
+      if(!/^local-[a-f0-9]{20}$/.test(row.slug)||!row.title||Object.prototype.hasOwnProperty.call(Object.prototype,row.title))continue;
+      imports.set(row.title,imports.has(row.title)?null:row.slug);
+    }
+    books=catalog.map(b=>imports.get(b.title)?{...b,slug:imports.get(b.title),imported:true}:b);
+    for(const [title,slug] of imports){
+      if(!slug||find(title))continue;
+      books.push({title,slug,imported:true,author:'个人导入',topic:'我的藏书',
+        summary:'这本书已在站内书架，适合从目录里挑一章开始。',task:'提炼一个观点，再举一个自己的例子。'});
+    }
     const external=selections().external||{};
     for(const title of Object.keys(external)){
       if(!records[title])records[title]={status:'在读'};
@@ -126,10 +139,10 @@
   function hero() {
     const title = picked ? picked.title : current.skip ? '这周按自己的节奏读' : '这周想读点什么？';
     const sub = picked ? picked.topic+' · '+records[picked.title]?.status : current.skip ?
-      '可以继续手头的书，随时回来选。' : '选一个感兴趣的方向，先看看三本书。';
+      '可以继续手头的书，随时回来选。' : '按这周的问题挑书，也可以继续读手上的书。';
     return '<section class="lead"><div class="kicker">每周选书　/　周日更新</div>'+
       '<h2>'+esc(title)+'</h2><p>'+esc(sub)+'</p>'+
-      '<a href="/#choose" class="cta">'+(picked?'查看本周选择':current.skip?'重新选书':'选择方向')+'　→</a>'+
+      '<a href="/#choose" class="cta">'+(picked?'查看本周选择':current.skip?'重新选书':'挑本书')+'　→</a>'+
       '<img class="growth-art" alt="" src="/static/sprout.svg?v=21sun"></section>';
   }
   function home(resume) {
@@ -137,7 +150,7 @@
     const [topic, question] = prompts[new Date(ctx.today).getUTCDay()];
     return '<div class="lineup"><h1>我的成长</h1>'+goal()+'</div>'+hero()+
       '<div class="split"><section><div class="heading lineup"><h2>阅读</h2><a href="/reader/">我的书房 →</a></div>'+
-      (picked?'<div class="sheet inset"><small>本周选读 · '+picked.author+'</small><h3>'+picked.title+'</h3>'+source(picked)+'</div>':'')+
+      (picked?'<div class="sheet inset"><small>本周选读 · '+picked.author+'</small><h3>'+esc(picked.title)+'</h3>'+source(picked)+'</div>':'')+
       (resume || (!picked?'<a class="sheet inset bookbit" href="/reader/"><span class="spine">书</span><div class="grow"><small>站内书架</small><h3>技术、文学与思想</h3></div>→</a>':''))+
       '</section><section><div class="heading lineup"><h2>今日一问</h2><small>'+topic+'</small></div>'+
       '<div class="sheet inset"><h3>'+question+'</h3>'+note('day.'+ctx.today,'写下今天的想法')+'</div></section></div>'+
@@ -152,54 +165,151 @@
     const history = Object.entries(state.notes || {}).filter(([id,v])=>v.trim() && id!=='week.'+ctx.week)
       .sort(([a],[b])=>b.slice(5).localeCompare(a.slice(5)));
     return '<div class="lineup"><h1>实践</h1><small>仅保存在此设备</small></div>'+
-      '<div class="sheet inset stack"><small>'+ctx.week+' 起 · '+(picked?picked.title:'本周练习')+'</small><h2>'+exercise+'</h2>'+
+      '<div class="sheet inset stack"><small>'+ctx.week+' 起 · '+(picked?esc(picked.title):'本周练习')+'</small><h2>'+exercise+'</h2>'+
       note('week.'+ctx.week,'记录尝试、反馈和下一步')+'</div>'+
       '<h2 class="heading">想法与复盘</h2><div class="sheet inset">'+(history.map(([id,v])=>
-        '<details><summary>'+esc(id.slice(5))+' · '+(id.startsWith('day')?'今日一问':id.startsWith('book')?'读书笔记':'本周实践')+'</summary>'+
+        '<details><summary>'+esc(id.slice(5))+' · '+(id.startsWith('day')?'今日一问':id.startsWith('book')?'读书笔记':id.startsWith('month')?'月度复盘':'本周实践')+'</summary>'+
         '<p class="entry">'+esc(v)+'</p></details>').join('')||'<small>写过的每日想法、读书笔记和往期实践会留在这里。</small>')+'</div>';
   }
   const action = (op, label, b, cls='') => '<button class="'+cls+'" data-growth="'+op+'" data-title="'+esc(b?.title)+'">'+label+'</button>';
-  function card(b, candidate=false) {
+  function card(b, candidate=false, detail='', reason='') {
     const rec = records[b.title] || {};
-    return '<article class="selection"><small>'+b.topic+' · '+b.author+'</small><h3>'+b.title+'</h3>'+
-      '<p>'+b.summary+'</p><p class="try">试一试　'+b.task+'</p>'+source(b)+
+    const access=b.slug?(b.slug.startsWith('pg-')&&!selections().ready.includes(b.slug)?'按需下载':'站内可读'):'全文待查';
+    return '<article class="selection">'+detail+'<small>'+b.topic+' · '+esc(b.author)+' · '+access+'</small><h3>'+esc(b.title)+'</h3>'+
+      '<p>'+esc(b.summary)+'</p>'+reason+'<p class="try">试一试　'+esc(b.task)+'</p>'+source(b)+
       (candidate && b!==picked ? '<div class="actions">'+action('pick',picked?'换成这本':'本周读它',b,'primary-pick')+
         (rec.status ? '<small>'+rec.status+'</small>':action('later','想读',b))+action('hide','不感兴趣',b)+'</div>' :
-        '<div class="actions"><label>状态 <select aria-label="'+b.title+'阅读状态" data-status="'+b.title+'">'+
+        '<div class="actions"><label>状态 <select aria-label="'+esc(b.title)+'阅读状态" data-status="'+esc(b.title)+'">'+
         statuses.map(s=>'<option'+(s===rec.status?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+
         (b!==picked && rec.status!=='读完'?action('pick',picked?'换成这本':'本周读它',b):'')+
-        '</div><details><summary>读书笔记'+(state.notes?.['book.'+b.title]?' · 已记录':'')+'</summary>'+
+        '</div>'+(['在读','读完','暂时搁置'].includes(rec.status)?feedback(b):'')+'<details><summary>读书笔记'+(state.notes?.['book.'+b.title]?' · 已记录':'')+'</summary>'+
         note('book.'+b.title,'哪个观点改变了你的想法？')+'</details>')+'</article>';
+  }
+  function feedback(b) {
+    const value=records[b.title]?.feedback;
+    return '<div class="actions feedback"><small>以后推荐</small>'+['more','less'].map((op,i)=>
+      '<button data-growth="'+op+'" aria-pressed="'+(op===value)+'" data-title="'+esc(b.title)+'">'+
+      (i?'少看同类':'多看同类')+'</button>').join('')+'</div>';
+  }
+  function monthReview(){
+    const paths=Object.keys(plan.tracks).map(t=>{
+      const count=done.filter(b=>plan.track(b)===t).length;
+      return '<span class="'+(count?'covered':'')+'">'+t+' '+count+'</span>';
+    });
+    return '<section class="month-path"><div class="lineup"><strong>本月读完 '+done.length+' / 3 本</strong></div>'+
+      '<div class="tracks">'+paths.join('')+'</div>'+
+      (done.length?'<details><summary>回顾读过的书</summary>'+done.map(b=>'<p>《'+esc(b.title)+'》</p>'+feedback(b)).join('')+
+      note('month.'+ctx.month,'这月用上了什么？下月想继续什么？')+'</details>':'')+'</section>';
+  }
+  function menu(intro){
+    return intro+(picked?'<h2 class="heading">本周选读</h2>'+card(picked):'')+
+      '<h2 class="heading">'+(picked?'想换个方向？':'这周最想解决什么？')+'</h2>'+
+      '<p>周日 20:00 换周，每周选 0～1 本。</p>'+
+      '<div class="topics intents">'+Object.entries(plan.goals).map(([key,[label]])=>
+        '<a href="/#pick/'+key+'">'+label+'<span>↗</span></a>').join('')+'</div>'+
+      '<div class="actions"><a class="source" href="/reader/">继续读手上的书 →</a>'+
+      action('skip',picked?'本周先不选，保留书架记录':'这周先跳过')+'</div>'+
+      monthReview()+'<h2 class="heading">按领域挑书</h2><div class="topics">'+topics.map((t,i)=>
+        '<a href="/#pick/'+i+'">'+t+' <span>↗</span></a>').join('')+
+      '<a href="/#pick/full">可下载书目 <span>↗</span></a></div>'+
+      '<small>本机根据想读、最近推荐和读后反馈调整顺序。实用、认知和滋养是阅读建议，任选即可。</small>';
+  }
+  function saveList(mode,list) {
+    update(data=>{
+      data.lists ||= {};
+      data.lists[mode]=list;
+      data.seen ||= {};
+      for(const item of list.items)data.seen[item.title]=ctx.seed;
+    });
+  }
+  function weekly(mode,pool,focus){
+    const cached=state.lists?.[mode];
+    const valid=cached?.week===ctx.week && cached.items.every(item=>pool.some(b=>b.title===item.title))
+      && cached.groups.flat().every(title=>pool.some(b=>b.title===title));
+    if(valid&&!rotate&&cached.items.length===Math.min(3,pool.length))return cached;
+    if(!rotate&&cached?.week===ctx.week&&!valid){
+      const keep=cached.items.filter(item=>pool.some(b=>b.title===item.title));
+      if(keep.length&&keep.length<cached.items.length){
+        const next=pool.filter(b=>!cached.items.some(item=>item.title===b.title));
+        const replacements=plan.shortlist({pool:next,books,records,done,seed:ctx.seed,seen:state.seen,focus,mode});
+        const groups=cached.groups.map((group,i)=>{
+          if(!keep.includes(cached.items[i]))return replacements.shift()?.slice(0,1);
+          return [cached.items[i].title];
+        }).filter(Boolean);
+        const list={week:ctx.week,groups,items:groups.map(([title])=>({title}))};
+        saveList(mode,list);
+        return list;
+      }
+    }
+    const previous=valid?cached.items.map(x=>x.title):[];
+    const groups=plan.shortlist({pool,books,records,done,seed:ctx.seed,seen:state.seen,previous,focus,mode});
+    const list={week:ctx.week,groups,items:groups.map(([title])=>({title}))};
+    saveList(mode,list);
+    rotate=false;
+    return list;
+  }
+  function advisor(list){
+    if(!list.items.length||list.groups.flat().some(title=>find(title)?.imported))return '';
+    if(list.ai)return '<small>DeepSeek 已按本周目标精选 · 仅保存在本机</small>';
+    return '<details class="advice"><summary>让 DeepSeek 帮我细选</summary>'+
+      '<p>只发送本周方向、下方补充和公开候选书目，不发送笔记。与陪读共用每日 20 次额度。</p>'+
+      '<textarea rows="2" maxlength="120" aria-label="补充选书需求" placeholder="选填，例如我想验证一个付费工具的需求"></textarea>'+
+      '<div class="actions">'+action('advise','生成个性化书单')+'<small role="status"></small></div></details>';
+  }
+  async function advise(btn){
+    const panel=btn.closest('details'),hint=panel.querySelector('small');
+    const mode=location.hash.split('/')[1],list=state.lists?.[mode];
+    if(!list||list.week!==ctx.week)return;
+    const target=topics[mode]||plan.goals[mode][0];
+    const goal=target+' '+panel.querySelector('textarea').value.trim();
+    btn.disabled=true;
+    hint.textContent='正在比较候选书…';
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),30000);
+    try{
+      const res=await fetch('/api/reading-advice',{method:'POST',signal:controller.signal,
+        headers:{'Content-Type':'application/json','X-Reading':'1'},body:JSON.stringify({goal,groups:list.groups})});
+      const result=await res.json();
+      if(!res.ok){hint.textContent=result.error||'暂时不可用，已保留本机推荐。';return;}
+      refresh();
+      if(!btn.isConnected||list.week!==ctx.week||JSON.stringify(state.lists?.[mode])!==JSON.stringify(list))return;
+      if(result.items.length!==list.groups.length||result.items.some((x,i)=>!list.groups[i].includes(x.title)||
+        !plan.eligible(find(x.title),records,picked)))throw Error();
+      saveList(mode,{...list,ai:true,items:result.items});
+      redraw();
+    }catch{hint.textContent='暂时无法生成，已保留本机推荐。';}
+    finally{clearTimeout(timeout);btn.disabled=false;}
   }
   function choose(index) {
     refresh();
-    const topic = topics[index];
-    const mixed = index==='mix', available=index==='full';
-    const intro = '<div class="lineup"><h1>每周选书</h1><a class="source" href="/reader/">书房 →</a></div>';
-    if (!topic && !mixed && !available) {
-      return intro+(picked?'<h2 class="heading">本周选读</h2>'+card(picked):'')+
-        '<h2 class="heading">'+(picked?'想换个方向？':'这周对什么感兴趣？')+'</h2>'+
-        '<p>每周日 20:00 更新。每周选 0～1 本，每月目标 3 本。</p>'+
-        '<div class="topics">'+topics.map((t,i)=>'<a href="/#pick/'+i+'">'+t+' <span>↗</span></a>').join('')+
-        '<a href="/#pick/full">可下载书目 <span>↗</span></a><a href="/#pick/mix">跨领域看看 <span>↗</span></a></div>'+
-        '<div class="actions">'+action('skip',picked?'本周先不选，保留书架记录':'这周先跳过')+'<a href="/reader/">回书房继续读 →</a></div>';
-    }
-    const pool = available ? books.filter(b=>b.slug) : books.filter(b=> b!==picked && (mixed||b.topic===topic) &&
-      !['不感兴趣','读完','在读','暂时搁置'].includes(records[b.title]?.status));
-    const offset = (ctx.seed+batch*3)%Math.max(1,pool.length);
-    const ordered = pool.slice(offset).concat(pool.slice(0,offset));
-    const candidates = available ? pool : (mixed ? ordered.filter((b,i)=>ordered.findIndex(x=>x.topic===b.topic)===i) : ordered).slice(0,3);
-    return intro+'<div class="lineup heading"><h2>'+(available?'可下载书目':topic||'跨领域')+'</h2><a href="/#choose">换个方向</a></div>'+
-      '<p>选「本周读它」会尝试下载，也可单独尝试下载。成功后加入书架，未获取时会说明原因。「想读」只收藏。</p>'+
-      (picked?'<p>改选后，《'+picked.title+'》仍保留在书房。</p>':'')+
-      '<div class="picks">'+(candidates.map(b=>card(b,true)).join('')||'<p>这个方向暂时没有新候选，可到书房调整阅读状态。</p>')+'</div>'+
+    const topic=/^[0-8]$/.test(index)?topics[index]:null, available=index==='full';
+    const goal=Object.prototype.hasOwnProperty.call(plan.goals,index)?plan.goals[index]:null;
+    const intro='<div class="lineup"><h1>每周选书</h1><a class="source" href="/reader/">书房 →</a></div>';
+    if(!topic&&!goal&&!available)return menu(intro);
+    const focus=goal?goal.slice(1):[topic];
+    const pool=available?books.filter(b=>b.slug):books.filter(b=>(!topic||b.topic===topic)&&plan.eligible(b,records,picked));
+    const list=available?null:weekly(index,pool,focus);
+    const items=available?pool.map(b=>({title:b.title})):list.items;
+    const cards=items.map((item,i)=>{
+      const b=find(item.title);
+      const label=topic?'候选 '+(i+1):plan.roles[i];
+      const detail=available?'':'<div class="intent">'+label+' · '+(plan.track(b)||'个人书库')+'</div>';
+      const reason=available?'':'<div class="pick-why">'+esc(item.why||(topic?'':plan.reason(b,i,records,done,focus,index)))+
+        '<p>'+esc(item.question||plan.questions[b.topic]||'哪一页值得我回头再看？')+'</p></div>';
+      return card(b,true,detail,reason);
+    });
+    return intro+'<div class="lineup heading"><h2>'+(available?'可下载书目':topic||goal[0])+'</h2><a class="source" href="/#choose">换个方向</a></div>'+
+      '<p>选「本周读它」会尝试下载。「想读」只收藏。</p>'+
+      (picked?'<p>改选后，《'+esc(picked.title)+'》仍留在书房。</p>':'')+
+      (list?advisor(list):'')+
+      '<div class="picks">'+(cards.join('')||'<p>这个方向暂时没有新候选，可到书房调整阅读状态。</p>')+'</div>'+
       '<div class="actions">'+(!available&&pool.length>3?action('batch','换一批'):'')+action('skip','这周先跳过')+'</div>';
   }
   function library() {
     refresh();
     const saved = books.filter(b=>records[b.title]);
     root.innerHTML = '<div class="lineup"><h1>我的书房</h1>'+goal()+'</div>'+
-      '<a class="selection prompt" href="/#choose"><small>每周选书</small><h3>'+(picked?picked.title:current.skip?'本周已跳过，重新选择':'从感兴趣的方向开始')+'　→</h3></a>'+
+      '<a class="selection prompt" href="/#choose"><small>每周选书</small><h3>'+(picked?esc(picked.title):current.skip?'本周已跳过，重新选择':'从本周的问题开始')+'　→</h3></a>'+
       (saved.length?'<h2 class="heading">我的书单</h2>'+statuses.map(s=>{
         const group = saved.filter(b=>records[b.title].status===s);
         return group.length?'<details class="group" '+(['在读','待获取'].includes(s)?'open':'')+'><summary>'+s+' · '+group.length+'</summary>'+
@@ -213,7 +323,7 @@
   function status(data,b,value) {
     data.books ||= {};
     const old = data.books[b.title];
-    data.books[b.title] = {status:value, finished:value==='读完' ? old?.finished || ctx.today : null};
+    data.books[b.title] = {...old,status:value, finished:value==='读完' ? old?.finished || ctx.today : null};
     if (value==='不感兴趣' && data.weeks?.[ctx.week]?.title===b.title) delete data.weeks[ctx.week];
   }
   root.addEventListener('input',e=>{
@@ -240,7 +350,21 @@
       return;
     }
     if (op==='download') { btn.disabled=true;btn.textContent='正在查找…';obtain(b);return; }
-    if (op==='batch') { batch++; redraw(); scrollTo(0,0); return; }
+    if(op==='advise'){advise(btn);return;}
+    if(op==='more'||op==='less'){
+      update(data=>{
+        data.books ||= {};
+        const record=data.books[b.title] ||= {...records[b.title]};
+        record.feedback=record.feedback===op?'':op;
+        data.lists={};
+      });
+      const value=load()?.books?.[b.title]?.feedback;
+      for(const row of root.querySelectorAll('.feedback button')){
+        if(row.dataset.title===b.title)row.setAttribute('aria-pressed',String(value===row.dataset.growth));
+      }
+      return;
+    }
+    if (op==='batch') { rotate=true; redraw(); scrollTo(0,0); return; }
     if (!update(data=>{
       data.weeks ||= {};
       if (op==='skip') data.weeks[ctx.week] = {skip:true};
@@ -274,7 +398,7 @@
         if(b)n.outerHTML=source(b);
       }
     }
-    if(!root.querySelector('textarea:focus')&&(shelf||location.hash==='#choose'||location.hash.startsWith('#pick/')))redraw();
+    if(!root.querySelector('textarea:focus,.advice[open]')&&(shelf||location.hash==='#choose'||location.hash.startsWith('#pick/')))redraw();
   });
   window.peakGrowth = {home, choose, practice, period};
 })();

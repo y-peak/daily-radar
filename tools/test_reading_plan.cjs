@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict');
+global.window={};
+require('../radar/static/reading-list.js');
+require('../radar/static/reading-plan.js');
+const plan=window.readingPlan;
+const books=Object.entries(window.readingList).flatMap(([topic,rows])=>rows.map(([title,,,task,slug])=>({title,topic,slug})));
+const records={};
+for(const [i,status] of ['在读','读完','不感兴趣','暂时搁置'].entries())records[books[i].title]={status};
+const pool=books.filter(b=>plan.eligible(b,records,books[4]));
+assert.equal(pool.length,books.length-5);
+assert.equal(new Set(books.map(b=>b.title)).size,books.length);
+assert.equal(books.filter(b=>b.slug).length,6);
+for(const [mode,[label,...focus]] of Object.entries(plan.goals)){
+  const input={mode,books,pool,seed:2800,records,done:[],focus};
+  const groups=plan.shortlist(input);
+  assert.equal(groups.length,3);
+  assert.equal(new Set(groups.flat()).size,groups.flat().length);
+  const titles=groups.map(g=>g[0]);
+  const chosen=titles.map(t=>books.find(b=>b.title===t));
+  if(focus.length)assert.equal(chosen[0].topic,focus[0]);
+  assert.equal(new Set(chosen.map(b=>b.topic)).size,3);
+  assert.deepEqual(groups,plan.shortlist(input));
+  assert(!plan.shortlist({...input,previous:titles}).flat().some(t=>titles.includes(t)));
+  const seen=Object.fromEntries(titles.map(t=>[t,input.seed]));
+  assert(!plan.shortlist({...input,seen,seed:2801}).flat().some(t=>titles.includes(t)));
+  console.log(label,titles.join(' / '));
+}
+const topic=books.filter(b=>b.topic==='产品与创业');
+const favorite=topic[0];
+assert.equal(plan.shortlist({books,pool:topic,done:[],records:{[favorite.title]:{status:'想读'}},seed:42})[0][0],favorite.title);
+assert.equal(plan.shortlist({books,pool:[],done:[],records,seed:0}).length,0);
