@@ -18,6 +18,7 @@ from zipfile import ZipFile
 BASE = Path('/Volumes/Mac数据盘')
 ROOT = BASE/'01-Workspace/Books'
 CLASSICS = [
+    (24226,'史记','司马迁','历史与社会',None,None),
     (23839,'论语','孔子弟子及再传弟子编','哲学与思想',20,'dd2385d1e6bc3a5cde6d4d5efdf16d1bab0bff40a0209a7dc9c4909b80bf3035'),
     (27166,'呐喊','鲁迅','文学与叙事',15,'ddf28d52eff750e9b62b53e065a16d666d27f7d468fd038a44bc887c4a429732'),
     (23864,'孙子兵法','孙武','历史与社会',13,'fbfbee5146906887455cd795ebda09c8629b23ddd08a5536762521685c39cb51'),
@@ -33,6 +34,21 @@ def atomic(dest, data):
 
 def classic(source, edition):
     num,title,author,topic,count,digest = edition
+    if num==24226:
+        text=source.decode('utf-8-sig').replace('\r','')
+        if '史記' not in text[:2500] or '*** START' not in text or '*** END' not in text:
+            raise ValueError('来源未匹配')
+        content=text.split('*** START',1)[1].split('***',1)[1].split('*** END',1)[0].strip()
+        if not 10000<len(content)<4000000:
+            raise ValueError('篇幅异常')
+        parts=[]
+        while content:
+            split=content.rfind('。',7000,12000)+1 or 12000
+            parts.append([f'第 {len(parts)+1} 节',content[:split]])
+            content=content[split:].strip()
+        return dict(slug='pg-24226',title=title,author=author,topic=topic,
+                    source='https://www.gutenberg.org/ebooks/24226',
+                    digest=hashlib.sha256(source).hexdigest(),parts=parts)
     if hashlib.sha256(source).hexdigest()!=digest:
         raise ValueError('来源版本变化，待核验')
     raw = source.decode().replace('\r','').split('*** START')[1].split('***',1)[1].split('*** END')[0]
@@ -118,7 +134,7 @@ def imported(path):
                 author='个人导入',topic=path.suffix.upper()[1:],source='',digest=digest,parts=parts)
 
 
-def prepare(root, dest, chosen=()):
+def prepare(root, dest, chosen=(), imports=True):
     for folder in '导入 阅读笔记 哲学与思想 经济与商业 产品与设计 心理学 历史与社会 科技与工程 文学与叙事 艺术与审美 表达与成长'.split():
         if (root/folder).is_symlink():
             raise ValueError('目录不能为链接')
@@ -136,12 +152,14 @@ def prepare(root, dest, chosen=()):
         if saved.parent.is_symlink() or saved.is_symlink():
             raise ValueError('缓存不能为链接')
         raw=original.read_bytes() if original.exists() else subprocess.check_output(
-            ['/usr/bin/curl','-qfsSL','--proto','=https','--max-time','45','--max-filesize','2000000',
+            ['/usr/bin/curl','-qfsSL','--proto','=https','--max-time','45','--max-filesize','12000000' if num==24226 else '2000000',
              f'https://www.gutenberg.org/cache/epub/{num}/pg{num}.txt'])
         book=classic(raw,edition)
         if not path.exists():
             atomic(path,raw)
         atomic(dest/(book['slug']+'.json'),json.dumps(book,ensure_ascii=False).encode())
+    if not imports:
+        return
     for path in (root/'导入').iterdir():
         if path.is_symlink() or not path.is_file() or path.name.startswith('.') or path.suffix.lower() not in {'.txt','.md','.pdf','.epub'}:
             continue
@@ -258,7 +276,17 @@ def main():
             chosen=json.loads(client(env)('.venv/bin/python -m radar.library picks'))
             if not isinstance(chosen,list) or not set(chosen)<={'pg-'+str(e[0]) for e in CLASSICS}:
                 raise ValueError('Invalid requests')
-        prepare(ROOT,cache,chosen)
+        pending=[]
+        for slug in chosen:
+            try:
+                prepare(ROOT,cache,[slug],imports=False)
+            except (ValueError,IndexError,subprocess.SubprocessError,OSError) as exc:
+                reason=('书源连接或下载失败，Mac 将在下次同步时重试。' if isinstance(exc,subprocess.SubprocessError)
+                        else '书籍内容校验或保存失败，请检查版本和磁盘。')
+                client(env)('cat > data/reader-private/'+slug+'.failed', json.dumps(reason).encode())
+                pending.append(slug)
+        prepare(ROOT,cache)
+        chosen=[slug for slug in chosen if slug not in pending]
         if args.sync:
             sync(cache,env,chosen)
 

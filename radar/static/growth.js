@@ -10,7 +10,7 @@
     ([title,author,summary,task,slug]) => ({topic,title,author,summary,task,slug})));
   const find = title => books.find(b => b.title === title);
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const statuses = ['想读','在读','读完','暂时搁置','不感兴趣'];
+  const statuses = ['在读','待获取','想读','读完','暂时搁置','不感兴趣'];
   const prompts = [
     ['产品观察','你最近一次放弃使用某个工具，卡在了哪一步？','请一个朋友试用你的作品，先不解释，记录他的第一次停顿。'],
     ['商业思考','如果你的工具明天开始收费，谁会愿意续费？','找一款你持续付费的产品，写下你舍不得放弃的一个具体场景。'],
@@ -46,28 +46,66 @@
     }
   }
   let ctx, state, records, current, picked, done, exercise, batch = 0;
+  function selections() {
+    if(window.peakSelections)return window.peakSelections();
+    try{return JSON.parse(localStorage.getItem('library.picks'))||{chosen:[],ready:[]}}catch{return {chosen:[],ready:[]}}
+  }
   function refresh() {
     ctx = period();
     state = load() || {};
-    records = state.books || {};
+    records = {...state.books};
+    const external=selections().external||{};
+    for(const title of Object.keys(external)){
+      if(!records[title])records[title]={status:'在读'};
+    }
     current = state.weeks?.[ctx.week] || {};
     picked = find(current.title);
     done = books.filter(b => records[b.title]?.finished?.startsWith(ctx.month));
     exercise = picked?.task || prompts[ctx.seed % prompts.length][2];
   }
+  const busy=new Set();
   function source(b) {
-    if(b.slug?.startsWith('pg-')){
-      let info=window.peakSelections?.();
-      if(!info)try{info=JSON.parse(localStorage.getItem('library.picks'))}catch{}
-      info ||= {chosen:[],ready:[]};
-      if(!info.ready.includes(b.slug)){
-        const pending=info.chosen.includes(b.slug);
-        return '<button class="source" data-growth="download" data-title="'+esc(b.title)+'">'+
-          (pending?'等待 Mac · 查看进度':'下载这本 ↓')+'</button>';
+    const info=selections();
+    const external=info.external?.[b.title];
+    const last=state.downloads?.[b.title]||{};
+    const slug=b.slug||external?.slug||last.slug;
+    const ready=slug&&(!slug.startsWith('pg-')||info.ready.includes(slug));
+    const pending=slug&&info.chosen.includes(slug)&&!ready;
+    const msg=busy.has(b.title)?'正在查找并下载…':info.errors?.[slug]||
+      (pending?'已提交，等待 Mac 联网处理。打开书房可查看结果。':
+      !ready&&external?.error?'微信读书在读 · 未下载。'+(last.message||external.error):
+      ready&&external?.slug&&!last.available?'已找到你导入的版本，可直接阅读。':last.message||'');
+    const open=ready?'<a class="source" href="/reader/'+esc(slug)+'/">读全文 →</a>':'';
+    const other=!ready&&!pending&&!b.slug?'<a class="source" rel="noreferrer" href="https://weread.qq.com/web/search/books?keyword='+encodeURIComponent(b.title)+'">微信读书搜书 ↗</a>':'';
+    return '<div class="book-fetch" data-fetch="'+esc(b.title)+'">'+
+      (msg?'<p role="status">'+esc(msg)+'</p>':'')+'<div class="actions">'+open+
+      (busy.has(b.title)||ready&&!last.retry?'':action('download',pending?'查看进度':msg?'重试下载':'尝试下载 ↓',b))+other+'</div></div>';
+  }
+  async function obtain(b) {
+    if(busy.has(b.title))return;
+    busy.add(b.title);
+    let result;
+    try{
+      result=await window.peakAcquire(b.title,b.slug);
+    }catch{
+      result={message:'暂时无法连接书库，请检查网络并重试。',retry:true};
+    }finally{busy.delete(b.title)}
+    refresh();
+    update(data=>{
+      data.downloads ||= {};
+      data.downloads[b.title]=result;
+      const prior=data.books?.[b.title]?.status;
+      if(!prior||['想读','待获取'].includes(prior)){
+        status(data,b,result.available||selections().external?.[b.title]?'在读':'待获取');
       }
+    });
+    refresh();
+    if(shelf||location.hash==='#choose'||location.hash.startsWith('#pick/')){
+      if(!root.querySelector('textarea:focus'))redraw();
     }
-    return b.slug ? '<a class="source" href="/reader/'+b.slug+'/">读全文 →</a>' :
-      '<a class="source" target="_blank" rel="noreferrer" href="https://weread.qq.com/web/search/books?keyword='+encodeURIComponent(b.title)+'">微信读书搜书 ↗</a>';
+    else if(!location.hash||location.hash==='#today'){
+      for(const n of root.querySelectorAll('[data-fetch]'))if(n.dataset.fetch===b.title)n.outerHTML=source(b);
+    }
   }
   function goal() {
     const meter = [1,2,3].map(n=>'<i class="'+(done.length>=n?'filled':'')+'"></i>').join('');
@@ -140,7 +178,7 @@
     const ordered = pool.slice(offset).concat(pool.slice(0,offset));
     const candidates = available ? pool : (mixed ? ordered.filter((b,i)=>ordered.findIndex(x=>x.topic===b.topic)===i) : ordered).slice(0,3);
     return intro+'<div class="lineup heading"><h2>'+(available?'可下载书目':topic||'跨领域')+'</h2><a href="/#choose">换个方向</a></div>'+
-      '<p>有全文的书，点「本周读它」或「下载这本」才会下载。想读只做记录，站外书可去微信读书搜索。</p>'+
+      '<p>选「本周读它」会尝试下载，也可单独尝试下载。成功后加入书架，未获取时会说明原因。「想读」只收藏。</p>'+
       (picked?'<p>改选后，《'+picked.title+'》仍保留在书房。</p>':'')+
       '<div class="picks">'+(candidates.map(b=>card(b,true)).join('')||'<p>这个方向暂时没有新候选，可到书房调整阅读状态。</p>')+'</div>'+
       '<div class="actions">'+(!available&&pool.length>3?action('batch','换一批'):'')+action('skip','这周先跳过')+'</div>';
@@ -152,7 +190,7 @@
       '<a class="selection prompt" href="/#choose"><small>每周选书</small><h3>'+(picked?picked.title:current.skip?'本周已跳过，重新选择':'从感兴趣的方向开始')+'　→</h3></a>'+
       (saved.length?'<h2 class="heading">我的书单</h2>'+statuses.map(s=>{
         const group = saved.filter(b=>records[b.title].status===s);
-        return group.length?'<details class="group" '+(s==='在读'?'open':'')+'><summary>'+s+' · '+group.length+'</summary>'+
+        return group.length?'<details class="group" '+(['在读','待获取'].includes(s)?'open':'')+'><summary>'+s+' · '+group.length+'</summary>'+
           group.map(b=>card(b)).join('')+'</details>':'';
       }).join(''):'')+'<p>手动标为「读完」后计入本月。选书记录保存在此设备。</p>';
   }
@@ -184,21 +222,21 @@
     if (!btn) return;
     const op = btn.dataset.growth, b = find(btn.dataset.title);
     refresh();
-    if (op==='download') { window.peakDownload?.(b.slug); return; }
+    if (op==='download') { btn.disabled=true;btn.textContent='正在查找…';obtain(b);return; }
     if (op==='batch') { batch++; redraw(); scrollTo(0,0); return; }
     if (!update(data=>{
       data.weeks ||= {};
       if (op==='skip') data.weeks[ctx.week] = {skip:true};
       if (op==='pick') {
         data.weeks[ctx.week] = {title:b.title};
-        status(data,b,'在读');
+        status(data,b,records[b.title]?.status==='在读'?'在读':'待获取');
       }
       if (op==='later' || op==='hide') status(data,b,op==='later'?'想读':'不感兴趣');
     })) return;
     if (op==='skip') location.href='/#today';
     if (op==='pick' && !shelf) location.href='/#choose';
     if (shelf || location.hash==='#choose' || op==='later' || op==='hide') redraw();
-    if (op==='pick') { scrollTo(0,0); if (b.slug) window.peakDownload?.(b.slug); }
+    if (op==='pick') { scrollTo(0,0); obtain(b); }
   });
   if (shelf) {
     library();
@@ -206,7 +244,14 @@
     window.addEventListener('storage',e=>{if (e.key===key) library();});
   }
   window.addEventListener('books-changed',()=>{
-    if(shelf||location.hash==='#choose'||location.hash.startsWith('#pick/'))redraw();
+    const info=window.peakSelections?.();
+    refresh();
+    const ready=books.filter(b=>records[b.title]?.status==='待获取' && info?.ready.includes(b.slug||state.downloads?.[b.title]?.slug));
+    if(ready.length)update(data=>ready.forEach(b=>{
+      status(data,b,'在读');
+      if(data.downloads)delete data.downloads[b.title];
+    }));
+    if(!root.querySelector('textarea:focus')&&(shelf||location.hash==='#choose'||location.hash.startsWith('#pick/')))redraw();
   });
   window.peakGrowth = {home, choose, practice, period};
 })();

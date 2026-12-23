@@ -47,7 +47,7 @@ if(!slug){
 }
 const downloading=new Set();
 async function download(id){
- if(downloading.has(id))return;
+ if(downloading.has(id))return {slug:id,message:'本书正在下载。'};
  downloading.add(id);
  const status=slug?notice:node('div','','lib-toast');
  if(!slug){document.body.append(status);status.setAttribute('role','status')}
@@ -57,11 +57,11 @@ async function download(id){
    const info=await api('-picks',{slug:id});
    remember(info);
    if(!info.ready.includes(id)){
-    status.textContent='已提交这本书，等待 Mac 在线处理。';
-    return;
+    status.textContent=info.errors?.[id]||'已提交这本书，等待 Mac 在线处理。';
+    return {slug:id,message:status.textContent,retry:true};
    }
   }
-  if(!window.caches||!navigator.serviceWorker)throw Error();
+  if(!window.caches||!navigator.serviceWorker)throw Error('cache');
   await Promise.race([navigator.serviceWorker.ready,new Promise((_,fail)=>setTimeout(fail,6500))]);
   const cache=await caches.open('books-'+id);
   const root='/reader/'+id+'/';
@@ -93,10 +93,24 @@ async function download(id){
   }
   put('library.cached.'+id,[...seen]);
   status.textContent='已缓存 '+links.length+' 篇，可离线阅读';
- }catch{status.textContent='未完成离线缓存，请联网后在目录重试。'}
+  return {slug:id,available:true,message:status.textContent};
+ }catch(err){
+  const available=!id.startsWith('pg-')||window.peakSelections().ready.includes(id);
+  status.textContent=!available?'未能提交下载，请联网重试。':err.message==='cache'?'已加入书库，当前环境不支持离线缓存。':
+    err.name==='QuotaExceededError'?'已加入书库，设备空间不足，无法离线保存。':'已加入书库，离线缓存未完成，请联网重试。';
+  return {slug:id,available,message:status.textContent,retry:true};
+ }
  finally{downloading.delete(id);if(!slug)setTimeout(()=>status.remove(),5000)}
 }
 window.peakDownload=download;
+window.peakAcquire=async(title,id)=>{
+ if(!id){
+   const found=await api('-find',{title});
+   if(!found.slug)return {message:found.error||'未找到可下载版本。',retry:true};
+   id=found.slug;
+ }
+ return download(id);
+};
 if(!slug)return;
 const controls=node('div','','lib-row');
 tool.append(controls,notice);

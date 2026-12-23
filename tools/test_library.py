@@ -106,3 +106,31 @@ class LibraryTest(unittest.TestCase):
                 self.assertEqual(c.post('/api/reading-help',json=payload,headers=h).json['answer'],'回答')
             self.assertEqual(c.post('/api/reading-help',json=payload,headers=h).status_code,429)
             self.assertNotIn('测试',str(model._post.call_args))
+
+    def test_title_lookup_and_unavailable_copy(self):
+        with patch.dict('os.environ',RADAR_TOKEN='fixture'):
+            c=create_app(self.root).test_client()
+        folder=self.root/'data'/'reader-private'
+        folder.mkdir(parents=True,exist_ok=True)
+        (folder/'pg-catalog.json').write_text(json.dumps({'titles':{'24226':'史記'}}))
+        h={'X-Radar-Token':'fixture','X-Reading':'1'}
+        def lookup(title):
+            return c.post('/api/reading-find',json={'title':title},headers=h).json
+        self.assertEqual(c.post('/api/reading-find',json={'title':'书'}).status_code,401)
+        self.assertIn('未找到',lookup('示例书名')['error'])
+        self.assertEqual(lookup('史记'),{'slug':'pg-24226'})
+        self.assertEqual(c.get('/api/reading-picks',headers=h).json['chosen'],[])
+        raw=self.root/'示例，书名.txt'
+        raw.write_text('阅读内容')
+        doc=imported(raw)
+        ingest(self.root/'data'/'library',doc['slug'],json.dumps(doc).encode())
+        self.assertEqual(lookup('示例书名'),{'slug':doc['slug']})
+
+    def test_shiji_requires_matching_text(self):
+        edition=next(e for e in books_mac.CLASSICS if e[0]==24226)
+        with self.assertRaises(ValueError):
+            books_mac.classic(b'bad',edition)
+        body='史記\n*** START OF BOOK ***\n'+('第一段。'*5000)+'\n*** END OF BOOK ***'
+        parsed=books_mac.classic(body.encode(),edition)
+        self.assertEqual(parsed['slug'],'pg-24226')
+        self.assertEqual(len(parsed['parts']),2)

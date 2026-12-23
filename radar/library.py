@@ -20,7 +20,38 @@ def store(path, value):
     Path(f.name).replace(path)
 
 
-ON_DEMAND = {'pg-23839','pg-27166','pg-23864'}
+ON_DEMAND = {'pg-23839','pg-27166','pg-23864','pg-24226'}
+
+
+def normalize(title):
+    return re.sub(r'[\s，,、。·《》：:！!？?]', '', title).casefold()
+
+
+def find_book(cfg,title):
+    """Lookup only trusted local editions. Never accept a client-supplied download URL."""
+    from radar.core.store import read_json
+    name=normalize(title)
+    choices=[]
+    for path in (cfg.data_dir/'library').glob('*.json'):
+        if not SLUG.fullmatch(path.stem):
+            continue
+        doc=read_json(path,{})
+        if normalize(doc.get('title',''))==name and doc.get('slug')==path.stem:
+            choices.append(path.stem)
+    if len(choices)>1:
+        return dict(error='有多个同名版本，请在已加入书库中核对版本。')
+    if choices:
+        return dict(slug=choices[0])
+    catalog=read_json(cfg.data_dir/'reader-private'/'pg-catalog.json',{})
+    if not catalog.get('titles'):
+        return dict(error='公开书目暂不可用，请稍后重试。')
+    hits=[k for k,v in catalog['titles'].items() if normalize(v)==name]
+    if name=='史记' and catalog['titles'].get('24226')=='史記':
+        return dict(slug='pg-24226')
+    if hits:
+        return dict(error='古腾堡计划有同名作品，尚未核对作者和版本，未下载。')
+    return dict(error='个人书库和古腾堡计划中文目录中未找到匹配全文。微信读书的阅读权限不能直接导入本站。')
+
 
 
 def requested(folder):
@@ -40,6 +71,15 @@ def register(app,cfg,token):
                 abort(413)
         folder.mkdir(mode=0o700,parents=True,exist_ok=True)
 
+    @app.post('/api/reading-find')
+    def find():
+        guard()
+        body=request.get_json()
+        title=body.get('title') if isinstance(body,dict) else None
+        if not isinstance(title,str) or not normalize(title) or len(title)>90:
+            abort(400)
+        return jsonify(find_book(cfg,title))
+
     @app.route('/api/reading-picks',methods=['GET','POST'])
     def picks():
         guard()
@@ -50,8 +90,16 @@ def register(app,cfg,token):
                 abort(400)
             (folder/(slug+'.requested')).touch(exist_ok=True)
         chosen=requested(folder)
-        response=jsonify(chosen=chosen,ready=[slug for slug in chosen
-                         if (cfg.public_dir/'reader'/slug/'index.html').is_file()])
+        from radar.core.store import read_json
+        info=dict(chosen=chosen,ready=[slug for slug in chosen
+                  if (cfg.public_dir/'reader'/slug/'index.html').is_file()])
+        external=read_json(folder/'reading-now.json',[])
+        if external:
+            info['external']={title:find_book(cfg,title) for title in external}
+        errors={slug:read_json(folder/(slug+'.failed'),None) for slug in chosen if slug not in info['ready']}
+        if any(errors.values()):
+            info['errors']={k:v for k,v in errors.items() if v}
+        response=jsonify(info)
         response.headers['Cache-Control']='private, no-store'
         return response
 

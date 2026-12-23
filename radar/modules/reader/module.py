@@ -143,7 +143,8 @@ class Reader(Module):
             inventory.append(dict(slug=src.stem,title=item['title'],author=item['author'],
                 subtitle=item['topic'],repo=item['source'],license='个人导入' if not item['source'] else 'Project Gutenberg',
                 commit=item['digest'],plain=True,order=5 if item['source'] else 1,accent='green',
-                summary={'pg-23839':'从学习、交友和处世出发，读一则，想一件自己的事。',
+                summary={'pg-24226':'从纪传体叙事读人物与时代，按篇幅分节。',
+                         'pg-23839':'从学习、交友和处世出发，读一则，想一件自己的事。',
                          'pg-27166':'从《狂人日记》到《故乡》，留意叙述者如何改变你看待人物的方式。',
                          'pg-23864':'从选择时机、估计成本和理解对手，重新思考有限资源的使用。'
                          }.get(src.stem,'从 Mac 导入的纯文字阅读版，原件保存在外接盘。'),chapters=chapters))
