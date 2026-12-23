@@ -434,3 +434,23 @@ body.reading-tool{overflow:hidden}
  #set-book .meter{stroke:#b2e895}
 }
 .settings-page .pull-indicator{top:0}
+
+/* 书房搜书 */
+.book-finder{margin:0 0 18px;font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+#book-search,.book-finder .order-line{display:flex;align-items:center;gap:10px;justify-content:space-between}
+#book-search{background:var(--surface);border-radius:16px;box-shadow:inset 0 0 0 1px var(--border);padding:2px 6px 2px 16px}
+#book-search:focus-within{box-shadow:inset 0 0 0 1px var(--brand)}
+#book-search svg{width:19px;fill:none;stroke:var(--text-dim);stroke-width:1.8;stroke-linecap:round;flex:none}
+#book-query{flex:1;min-width:0;color:inherit;padding:0;border:none;outline:none;background:none;font:inherit;font-size:16px;height:44px}
+.book-finder button,.book-finder a{font:inherit;font-weight:600;color:var(--brand);background:none;border:0;cursor:pointer;white-space:nowrap}
+.book-finder button{min-height:44px;padding:0 10px}
+.book-finder [hidden]{display:none!important}
+.book-finder small,#search-note{display:block;font-size:13px;color:var(--text-dim)}
+#book-results article,#book-orders .order-line{padding:14px 0;border-bottom:1px solid var(--border)}
+#book-results strong{font-size:16px}
+#book-results article p{margin:7px 0 0;color:var(--text-dim)}
+#book-orders:not(:empty){margin-top:12px;padding:14px;border-radius:14px;background:var(--surface-2)}
+#book-orders .order-line:last-child{padding-bottom:0;border:0}
+.book-finder .order-line>div:last-child{flex:none}
+#book-results button,#book-orders button{border-radius:12px;background:var(--brand-dim);color:var(--brand-deep)}
+#book-more{width:100%}

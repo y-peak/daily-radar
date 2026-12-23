@@ -100,3 +100,8 @@
 
 - 我的 → 版本与更新采用 C 版山景，点打开的书手动下载。通知与简报移至「我的 → 规划与通知设置」。旧壳加载新版网页时关闭旧自动下载偏好。1.10（11）保留前台按间隔检查，版本页下载走 MainActivity 的 bookUpdateProgress，真实下载期间翻页并显示进度。旧客户端升级本次及原生弹窗路径沿用原生下载窗口。系统确认安装。相关文件在 radar/templates/settings.html、radar/static/app.js、peak.css、peak.js 和 app/android/java/com/ypeak/radar/MainActivity.java。
 - 服务端副本构建 624 页，备份在 /root/radar-releases/20261224-book-Pz4r/backup。签名、版本码和对齐验证通过。HTTPS 复核 /settings/、/api/app、三个下载地址的鉴权及 APK 摘要，核对静态资源与书库。22 项单测、1105 项冒烟、选书排序和浏览器回归通过，模拟 320/360/390px、授权、旧壳下载、新壳进度与失败重试。未连实机，覆盖安装及原生进度回传待实测。
+
+## 2026-12-24 书房多书源检索与按需获取上线
+
+- 书房按标题、作者搜索，推荐卡可跳转其他书源。首批文硕阁 12887 个 EPUB、殆知阁 15673 个 TXT。用户选定才由 Mac 下载，原件存外接盘 Books/选书，校验后同步纯文字阅读版。目录手动刷新。服务端只接收索引内的 ID，重复提交去重，失败可重试。未新增模型调用或第三方 MCP。见 tools/book_sources.py、books_mac.py、install_books_agent.py、radar/library.py、reader 模板及 library.js、growth.js、PORTAL.md。
+- 24 个单测、1105 项冒烟、成长/更新回归通过。隔离环境实测《庄子》两个书源，浏览器从选定 EPUB 到生成 35 篇目录、在读、打开成功。线上副本构建 624 页，备份在 /root/radar-releases/20261224-search-mGNi/backup。HTTPS 已核对搜索、鉴权、书架和空队列。Mac 两分钟轮询、半小时同步任务均正常退出。未代用户下单，真实手机首次选书和离线保存待实测。安卓保持 1.10。

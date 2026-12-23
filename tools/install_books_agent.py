@@ -21,3 +21,12 @@ if job.exists():
     subprocess.run(['launchctl','bootout',scope+'/'+label],check=False)
 job.write_bytes(plistlib.dumps(config))
 subprocess.run(['launchctl','bootstrap',scope,str(job)],check=True)
+
+# Only query the small request queue between regular note/reading sync intervals.
+label='com.ypeak.radar-book-fetch'
+job=home/'Library/LaunchAgents'/(label+'.plist')
+config.update(Label=label,ProgramArguments=args[:-1]+['--fetch'],StartInterval=120)
+if job.exists():
+    subprocess.run(['launchctl','bootout',scope+'/'+label],check=False)
+job.write_bytes(plistlib.dumps(config))
+subprocess.run(['launchctl','bootstrap',scope,str(job)],check=True)

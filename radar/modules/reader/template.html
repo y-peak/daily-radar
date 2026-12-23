@@ -16,6 +16,17 @@
 
 {# ---- 继续阅读：跨书取最近读的那一章。默认隐藏，有记录才由 JS 显示 ---- #}
 <div id="shelf-title"></div>
+<section class="book-finder" aria-label="搜索书源">
+  <form id="book-search" role="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+    <input type="search" id="book-query" aria-label="书名或作者" placeholder="搜书名或作者" maxlength="100" required>
+    <button>搜书</button>
+  </form>
+  <div id="book-orders" aria-live="polite"></div>
+  <div class="order-line"><span id="search-note" role="status"></span><button id="book-close" hidden>收起</button></div>
+  <div id="book-results"></div>
+  <button id="book-more" hidden>查看更多版本</button>
+</section>
 <div class="resume" id="resume" hidden>
   <a class="resume-link" id="resume-link" href="#">
 

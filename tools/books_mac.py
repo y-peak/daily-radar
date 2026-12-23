@@ -217,8 +217,7 @@ def client(env):
     return remote
 
 
-def sync(cache, env, chosen=()):
-    remote=client(env)
+def publish(cache, remote, chosen=()):
     published=cache/'.published'
     prev=set(published.read_text().splitlines()) if published.is_file() else set()
     fresh={p.stem for p in cache.glob('*.json') if not p.is_symlink() and (p.stem in chosen or re.fullmatch('local-[0-9a-f]{20}',p.stem))}-prev
@@ -230,6 +229,12 @@ def sync(cache, env, chosen=()):
         # Never let a new book rebuild the live public tree in place.
         remote('('+check+' || bash -se) && '+check,REBUILD.encode())
         atomic(published,'\n'.join(sorted(prev|fresh)).encode())
+    return fresh
+
+
+def sync(cache, env, chosen=()):
+    remote=client(env)
+    fresh=publish(cache,remote,chosen)
     notes=json.loads(remote('.venv/bin/python -m radar.library notes'))
     out=ROOT/'阅读笔记'
     for slug,doc in notes.items():
@@ -254,6 +259,8 @@ def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--extract',type=Path)
     ap.add_argument('--sync',action='store_true')
+    ap.add_argument('--catalog',action='store_true')
+    ap.add_argument('--fetch',action='store_true')
     args=ap.parse_args()
     if args.extract:
         import resource
@@ -270,7 +277,20 @@ def main():
     ROOT.mkdir(exist_ok=True)
     cache=ROOT/'.library'
     with (ROOT/'.books.lock').open('a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            if args.fetch:
+                return  # Next poll will pick up the queue.
+            raise
+        if args.catalog or args.fetch:
+            import book_sources
+            remote=client(env)
+            if args.catalog:
+                book_sources.refresh(ROOT,remote,atomic)
+            if args.fetch:
+                book_sources.process(ROOT,remote,Path(__file__),atomic,lambda:publish(cache,remote))
+            return
         chosen=[]
         if args.sync:
             chosen=json.loads(client(env)('.venv/bin/python -m radar.library picks'))

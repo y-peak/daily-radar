@@ -118,6 +118,140 @@ window.peakAcquire=async(title,id)=>{
  }
  return download(id);
 };
+// Only metadata leaves the server until the reader selects a particular edition.
+function setupSearch(){
+ const form=$('#book-search');
+ if(!form)return;
+ const query=$('#book-query'),results=$('#book-results'),orders=$('#book-orders');
+ const notice=$('#search-note'),more=$('#book-more'),close=$('#book-close');
+ let rows=[],jobs={},serial=0,queryText='',timer,revision=0;
+ const waiting=new Set();
+ function schedule(delay=12000){
+  clearTimeout(timer);
+  if(!document.hidden)timer=setTimeout(loadOrders,delay);
+ }
+ function openBook(id){
+  const link=node('a','读全文 →');
+  link.href='/reader/'+id+'/';
+  return link;
+ }
+ function action(key,slot){
+  const job=jobs[key];
+  slot.replaceChildren();
+  if(job?.slug){slot.append(openBook(job.slug));return}
+  if(job?.pending){slot.append(node('small','等 Mac 获取'));return}
+  const get=button(job?.error?'重试':'下载到书房',async()=>{
+   if(waiting.has(key))return;
+   waiting.add(key);
+   get.disabled=true;
+   get.textContent='提交中…';
+   revision++;
+   try{
+    await api('-orders',{id:key});
+    await loadOrders();
+   }catch(error){
+    get.disabled=false;
+    get.textContent='重新提交';
+    notice.textContent=error.message||'提交失败，请重试。';
+   }finally{waiting.delete(key)}
+  });
+  slot.append(get);
+ }
+ function paintOrders(){
+  orders.replaceChildren();
+  const active=Object.entries(jobs).filter(([,j])=>!j.slug);
+  for(const j of Object.values(jobs)){
+   if(!j.slug||document.querySelector('.shelf [data-book="'+j.slug+'"]'))continue;
+   const line=node('div','','order-line');
+   line.append(node('span',j.title+' · 已加入书房'),openBook(j.slug));
+   orders.append(line);
+  }
+  if(active.length){
+   orders.append(node('small','Mac 联网且外接盘已连接时，每 2 分钟检查一次。'));
+   for(const [key,j] of active){
+    const line=node('div','','order-line'),slot=node('div');
+    const title=node('span',j.title+' · '+j.source);
+    if(j.error)title.append(node('small',j.error));
+    action(key,slot);
+    line.append(title,slot);
+    orders.append(line);
+   }
+  }
+  results.querySelectorAll('[data-order]').forEach(slot=>action(slot.dataset.order,slot));
+ }
+ async function loadOrders(){
+  const id=++revision;
+  try{
+   const data=await api('-orders');
+   if(id!==revision)return;
+   const changed=Object.entries(data).some(([key,j])=>j.slug&&!jobs[key]?.slug);
+   jobs=data;
+   paintOrders();
+   if(changed)remember(await api('-picks'));
+   if(Object.values(jobs).some(j=>j.pending))schedule();
+  }catch{
+   orders.textContent='暂时无法查询获取进度，联网后自动重试。';
+   schedule(30000);
+  }
+ }
+ function result(item){
+  const card=node('article'),head=node('div','','order-line');
+  const label=node('div'),slot=node('div');
+  label.append(node('strong',item.title),node('small',item.author||'作者未标注'));
+  slot.dataset.order=item.id;
+  if(item.job&&!jobs[item.id])jobs[item.id]=item.job;
+  action(item.id,slot);
+  head.append(label,slot);
+  const line=node('small'),link=node('a',item.source+' ↗');
+  link.href=item.url;link.rel='noreferrer';link.target='_blank';
+  line.append(link,' · '+item.format+' · '+Math.ceil(item.size/1024)+' KB');
+  card.append(head,line);
+  if(item.summary)card.append(node('p',item.summary));
+  return card;
+ }
+ async function search(next=false){
+  const term=query.value.trim();
+  if(!term)return;
+  const id=++serial;
+  next=next&&queryText===term;
+  if(!next){rows=[];results.replaceChildren()}
+  queryText=term;
+  more.hidden=true;close.hidden=false;
+  notice.textContent='正在查找…';
+  try{
+   const page=await api('-search',{query:term,offset:rows.length});
+   if(serial!==id)return;
+   if(!next){
+    for(const card of document.querySelectorAll('.shelf [data-book-title]')){
+     if(card.hidden||!card.dataset.bookTitle.includes(term))continue;
+     const row=node('div','','order-line');
+     row.append(node('strong',card.dataset.bookTitle+' · 已在书房'),openBook(card.dataset.book));
+     results.append(row);
+    }
+   }
+   rows.push(...page.items);
+   results.append(...page.items.map(result));
+   notice.textContent=page.count?'找到 '+page.count+' 条结果，请核对版本。':
+    results.children.length?'已找到站内藏书。':'文硕阁和殆知阁未找到匹配版本。试试原书名、繁体字或作者名。';
+   more.hidden=rows.length>=page.count;
+  }catch{if(id===serial)notice.textContent='暂时无法搜索，请检查网络后重试。'}
+ }
+ form.onsubmit=e=>{e.preventDefault();query.blur();search()};
+ more.onclick=()=>search(true);
+ close.onclick=()=>{
+  serial++;query.value='';rows=[];results.replaceChildren();
+  notice.textContent='';more.hidden=close.hidden=true;
+  if(location.hash.startsWith('#search='))history.replaceState(null,'',location.pathname);
+ };
+ function fromLink(){
+  if(!location.hash.startsWith('#search='))return;
+  try{query.value=decodeURIComponent(location.hash.slice(8));search()}catch{}
+ }
+ window.addEventListener('hashchange',fromLink);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadOrders()});
+ loadOrders();fromLink();
+}
+setupSearch();
 if(!slug)return;
 const controls=node('div','','lib-row');
 tool.append(controls,notice);

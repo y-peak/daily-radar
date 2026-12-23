@@ -50,7 +50,7 @@ def find_book(cfg,title):
         return dict(slug='pg-24226')
     if hits:
         return dict(error='古腾堡计划有同名作品，尚未核对作者和版本，未下载。')
-    return dict(error='个人书库和古腾堡计划中文目录中未找到匹配全文。微信读书的阅读权限不能直接导入本站。')
+    return dict(error='未找到已核对的全文。可以搜索其他书源，核对版本后下载。')
 
 
 
@@ -62,6 +62,34 @@ def followed(folder):
 
 def requested(folder):
     return sorted(slug for slug in ON_DEMAND if (folder/(slug+'.requested')).is_file())
+
+
+SOURCE_ID = re.compile('[a-f0-9]{40}')
+
+
+def queue_state(folder):
+    path=folder/'orders.json'
+    return json.loads(path.read_bytes()) if path.is_file() else {}
+
+
+def finish_order(cfg,result):
+    folder=cfg.data_dir/'reader-private'
+    with (folder/'state.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        jobs=queue_state(folder)
+        job=jobs[result['id']]
+        if not job.get('pending'):
+            return
+        if 'slug' in result:
+            slug=result['slug']
+            if (not SLUG.fullmatch(slug) or not slug.startswith('local-')
+                    or not (cfg.public_dir/'reader'/slug/'index.html').is_file()):
+                raise ValueError('书房尚未生成')
+            job['slug']=slug
+        else:
+            job['error']=result['error'][:120]
+        del job['pending']
+        store(folder/'orders.json',jobs)
 
 
 def register(app,cfg,token):
@@ -76,6 +104,61 @@ def register(app,cfg,token):
             if not request.content_length or request.content_length>512000:
                 abort(413)
         folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+
+    from functools import lru_cache
+
+    @lru_cache(maxsize=1)
+    def catalog(stamp):
+        rows=json.loads((folder/'sources.json').read_bytes())
+        return {k:(normalize(v['title']),normalize(v['author']),v) for k,v in rows.items()}
+
+    @app.post('/api/reading-search')
+    def search():
+        guard()
+        body=request.get_json()
+        query=body.get('query') if isinstance(body,dict) else None
+        if not isinstance(query,str) or len(query)>100 or not normalize(query):
+            abort(400)
+        term=normalize(query)
+        try:
+            rows=catalog((folder/'sources.json').stat().st_mtime_ns)
+        except (ValueError,OSError):
+            return jsonify(error='书源目录暂不可用，请稍后再试。'),503
+        jobs=queue_state(folder)
+        matches=[(key,name,row) for key,(name,author,row) in rows.items()
+                 if term in name or term in author]
+        matches.sort(key=lambda v:(v[1]!=term,not v[1].startswith(term),len(v[1]),v[2]['format']))
+        offset=body.get('offset',0)
+        if type(offset)!=int or not 0<=offset<=len(rows):
+            abort(400)
+        return jsonify(count=len(matches),items=[
+            dict(row,id=key,job=jobs.get(key)) for key,_,row in matches[offset:offset+12]])
+
+    @app.route('/api/reading-orders',methods=['GET','POST'])
+    def orders():
+        guard()
+        if request.method=='POST':
+            body=request.get_json()
+            key=body.get('id') if isinstance(body,dict) else None
+            if not isinstance(key,str) or not SOURCE_ID.fullmatch(key):
+                abort(400)
+            if not (folder/'sources.json').exists():
+                return jsonify(error='书源目录尚未同步'),503
+            rows=catalog((folder/'sources.json').stat().st_mtime_ns)
+            if key not in rows:
+                return jsonify(error='这个版本已不在目录，请重新搜索。'),404
+            with (folder/'state.lock').open('a') as lock:
+                fcntl.flock(lock,fcntl.LOCK_EX)
+                jobs=queue_state(folder)
+                if key not in jobs or jobs[key].get('error'):
+                    if sum(bool(v.get('pending')) for v in jobs.values())>=10:
+                        return jsonify(error='已有 10 本书在排队，请稍后再试。'),409
+                    row=rows[key][2]
+                    jobs[key]=dict(title=row['title'],source=row['source'],pending=True)
+                    store(folder/'orders.json',jobs)
+        response=jsonify(queue_state(folder))
+        response.headers['Cache-Control']='private, no-store'
+        return response
 
     @app.post('/api/reading-find')
     def find():
@@ -123,7 +206,10 @@ def register(app,cfg,token):
                 continue
             doc=read_json(path,{})
             if doc.get('slug')==path.stem and doc.get('title'):
-                imports.append(dict(title=doc['title'],slug=path.stem))
+                row=dict(title=doc['title'],slug=path.stem)
+                if doc.get('topic') in ('文硕阁','殆知阁'):
+                    row.update(author=doc['author'],acquired=True)
+                imports.append(row)
         if imports:
             info['imports']=imports
         external=read_json(folder/'reading-now.json',[])
@@ -253,6 +339,11 @@ if __name__=='__main__':
     cfg=load()
     if sys.argv[1]=='picks':
         print(json.dumps(requested(cfg.data_dir/'reader-private')))
+    elif sys.argv[1]=='queue':
+        print(json.dumps([key for key,job in queue_state(cfg.data_dir/'reader-private').items()
+                          if job.get('pending')]))
+    elif sys.argv[1]=='finish':
+        finish_order(cfg,json.loads(sys.stdin.buffer.read(4096)))
     elif sys.argv[1]=='weread':
         print(json.dumps(followed(cfg.data_dir/'reader-private')))
     elif sys.argv[1]=='notes':

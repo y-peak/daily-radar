@@ -57,15 +57,20 @@
     state = load() || {};
     records = {...state.books};
     const imports=new Map();
+    const acquired=new Map();
     for(const row of selections().imports||[]){
       if(!/^local-[a-f0-9]{20}$/.test(row.slug)||!row.title||Object.prototype.hasOwnProperty.call(Object.prototype,row.title))continue;
+      if(row.acquired)acquired.set(row.title,row);
       imports.set(row.title,imports.has(row.title)?null:row.slug);
     }
     books=catalog.map(b=>imports.get(b.title)?{...b,slug:imports.get(b.title),imported:true}:b);
     for(const [title,slug] of imports){
       if(!slug||find(title))continue;
-      books.push({title,slug,imported:true,author:'个人导入',topic:'我的藏书',
+      books.push({title,slug,imported:true,author:acquired.get(title)?.author||'个人导入',topic:'我的藏书',
         summary:'这本书已在站内书架，适合从目录里挑一章开始。',task:'提炼一个观点，再举一个自己的例子。'});
+    }
+    for(const title of acquired.keys()){
+      if(imports.get(title)&&(!records[title]||records[title].status==='待获取'))records[title]={...records[title],status:'在读'};
     }
     const external=selections().external||{};
     for(const title of Object.keys(external)){
@@ -98,12 +103,13 @@
     const msg=busy.has(b.title)?'正在查找并下载…':info.errors?.[slug]||
       (pending?'已提交，等待 Mac 联网处理。打开书房可查看结果。':
       !ready&&external?.error?'本站未下载。'+(last.message||external.error):
-      ready&&external?.slug&&!last.available?'已找到你导入的版本，可直接阅读。':last.message||'');
+      ready&&b.imported?'已加入书房，可以直接阅读。':ready&&external?.slug&&!last.available?'已找到你导入的版本，可直接阅读。':last.message||'');
     const open=ready?'<a class="source" href="/reader/'+esc(slug)+'/">读全文 →</a>':'';
+    const search=!ready&&!pending?'<a class="source" href="/reader/#search='+encodeURIComponent(b.title)+'">搜其他书源 →</a>':'';
     const other=!ready&&!pending?weRead(b,!!msg&&!busy.has(b.title)):'';
     return '<div class="book-fetch" data-fetch="'+esc(b.title)+'">'+
       (msg?'<p role="status">'+esc(msg)+'</p>':'')+'<div class="actions">'+open+
-      (busy.has(b.title)||ready&&!last.retry?'':action('download',pending?'查看进度':msg?'重试下载':'尝试下载 ↓',b))+other+'</div></div>';
+      (busy.has(b.title)||ready&&!last.retry?'':action('download',pending?'查看进度':msg?'重试下载':'尝试下载 ↓',b))+search+other+'</div></div>';
   }
   async function obtain(b) {
     if(busy.has(b.title))return;
