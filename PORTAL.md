@@ -98,3 +98,10 @@ Mac 的 com.ypeak.radar-deep 登录后和每 30 分钟使用采集任务的 Pyth
 
 - 书房优先显示站内续读，进度条是本章位置，藏书行另计已读章节。点封面或标题展开导读、下载说明、状态和读书笔记。「想读」只收藏，「本周读它」沿用选书下载流程。提醒和简报在「我的 → 版本与更新」折叠显示，也可直达 /settings/#set-remind。
 - radar/static/jackets.js 保存已人工比对的 9 个参考版本 ISBN。封面小图在本机及服务器 radar/static/covers/，由登录站点提供，未提交图片到 Git。换环境部署时从原站私有目录同步这一目录，正文、下载和推荐均不依赖图片。来源为 Open Library，单本核查用 https://covers.openlibrary.org/b/isbn/{ISBN}-M.jpg?default=false 。未匹配、图片不可用或私人导入时采用站内排版封面。书名、书架和导入记录不会因显示封面发往外部服务。
+
+## 书房与听书 · 2026-12-24
+
+- 在读列表的可读书籍点封面或书名进入上次章节，首次打开进入目录。点右侧「管理」展开状态、笔记和目录入口。书籍状态使用 book-access，山景样式仅在设置页的 #edition 生效。
+- 章节顶部点「听本章」启动，点「收起听书」停止。支持暂停、换段、拖动进度、语速、定时关闭。进度按设备、书和章节保存到段落。当前只播本章，页面离开时停止，不提供后台播放保证。设备有本地中文声音时可以切换，离线使用需提前缓存章节。
+- AI 自然声由本机服务的 /api/reading-voice 合成，复用阅读鉴权，点击后分段发送当前正文并提前请求后一段，每段最多 96 字符。只使用私人服务器的 CPU，无外部推理服务。音频不入书库，响应不缓存，临时文件用后清理。空闲 180 秒释放模型。冷启动需等待数秒。
+- 部署配置见 radar/narration.py。服务器站点目录外的 /root/radar-tts/env 使用 Python 3.12、sherpa-onnx 2.0.4、numpy 2.5.5。vits-melo-tts-zh_en 模型来自 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-melo-tts-zh_en.tar.bz2 ，压缩包 SHA-256 为 826530766943389dad1512371db97997f51676922039268178105d79b5db8217 。保留随附 LICENSE。模型、运行环境与语音不进入 Git。变更后重启 radar 服务并检查未授权拒绝、合法短句 WAV 与变速。

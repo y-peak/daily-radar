@@ -105,6 +105,9 @@ def register(app,cfg,token):
                 abort(413)
         folder.mkdir(mode=0o700,parents=True,exist_ok=True)
 
+    from radar import narration
+    narration.register(app,guard)
+
     from functools import lru_cache
 
     @lru_cache(maxsize=1)

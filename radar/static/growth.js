@@ -192,13 +192,24 @@
       info.external?.[b.title]?'站外在读 · 未下载':slug?'按需下载':state.downloads?.[b.title]?.retry?'待获取':'全文待查';
     return {slug,ready,status};
   }
+  function loadReading(slug){
+    try{
+      const last=JSON.parse(localStorage.getItem('radar.reading.v1'))?.[slug]?.last;
+      return last&&/^[a-zA-Z0-9_-]+$/.test(last)?last:'';
+    }catch{return ''}
+  }
   function card(b, candidate=false, detail='', reason='') {
     const rec=records[b.title]||{},saved=shelf&&!candidate;
-    const {status:access,ready}=readState(b);
+    const {status:access,ready,slug}=readState(b);
     const key=esc(b.title);
-    const title='<summary>'+peakCover(b.title,b.imported)+'<span class="volume-text">'+
+    const direct=saved&&ready&&/^(?:local-[0-9a-f]{20}|pg-\d{5}|ai-(?:agent|infra))$/.test(slug);
+    const last=direct&&loadReading(slug);
+    const href=direct?'/reader/'+slug+'/'+(last?last+'.html':''):'';
+    const cover=peakCover(b.title,b.imported)+'<span class="volume-text">'+
       (detail||'<small>'+esc(b.topic)+'</small>')+'<strong>'+key+'</strong><small>'+esc(b.author)+'</small>'+
-      '<span class="edition">'+esc(access)+'</span></span><i class="volume-chevron" aria-hidden="true"></i></summary>';
+      '<span class="book-access">'+(direct?(last?'继续阅读 →':'打开目录 →'):esc(access))+'</span></span>';
+    const title='<summary>'+(direct?'<a class="volume-open" href="'+href+'">'+cover+'</a>':cover)+
+      (direct?'<span class="volume-manage">管理</span>':'')+'<i class="volume-chevron" aria-hidden="true"></i></summary>';
     const body='<div class="inside"><p>'+esc(b.summary)+'</p>'+reason+'<p class="try">'+esc(b.task)+'</p>'+
       (candidate?'':('<div class="actions"><label>阅读状态 <select aria-label="'+key+'阅读状态" data-status="'+key+'">'+
         statuses.map(s=>'<option'+(s===rec.status?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+

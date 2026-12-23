@@ -57,10 +57,27 @@ assert.equal(new URL(url).hostname, '127.0.0.1');
     assert.deepEqual(await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,JSON.parse(localStorage.getItem(k))])),Object.keys(old)),old);
     await click('#peak-nav [data-tab=reader]');
     await el('.group').waitFor();
-    await click('#resume-link');
+    // The book status must never pick up the update screen's landscape or height.
+    await page.route('**/api/reading-picks',r=>r.fulfill({json:{chosen:[],ready:[],
+      external:{'思考，快与慢':{slug:'ai-agent'}}}}));
+    await page.reload();
+    const row=el('[data-volume="思考，快与慢"] > summary');
+    await row.waitFor();
+    assert((await row.boundingBox()).height<155);
+    await row.locator('.volume-manage').click();
+    await el('[data-fetch="思考，快与慢"] a').waitFor();
+    await row.locator('.volume-open').click();
+    await page.waitForURL('**/reader/ai-agent/ch02.html');
     await el('.pk-read summary').click();
     assert.equal(await el('.pk-read textarea').inputValue(),'旧笔记');
     await click('#larger');
+    await click('#voice');
+    await page.getByText(/语音暂不可用/).waitFor();
+    await click('[data-next]');
+    assert.equal(await el('.listen-panel input').inputValue(),'2');
+    await click('[data-close]');
+    assert.equal(await el('.listen-panel').isVisible(),false);
+    assert.equal(await el('.pk-read textarea').inputValue(),'旧笔记');
     await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
     for (const path of ['/#practice','/#pick/mix','/reader/','/#mine','/#discover','/']) {
       await page.goto(url+path);

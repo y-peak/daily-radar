@@ -364,10 +364,6 @@ function select(options,label,key,apply){
 }
 select([['default','系统字体'],['serif','宋体'],['sans-serif','黑体']],'字体','library.font',v=>content.style.fontFamily=v==='default'?'':v);
 select([['default','跟随系统'],['sepia','暖纸'],['night','夜读']],'阅读背景','library.theme',v=>document.body.dataset.pageTone=v);
-if(!$('#voice').hidden){
- const sleep=select([['0','不限时'],['15','15 分钟'],['30','30 分钟'],['60','60 分钟']],'朗读定时','library.timer',()=>{});
- sleep.id='sleep-read';$('#voice').after(sleep);
-}
 const lineList=node('details'),caption=node('summary');
 const floating=button('划线',()=>{
  const lines=get(lineKey);

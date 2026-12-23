@@ -7,25 +7,13 @@ const reader=$('.reader[data-chapter]');
 if(reader){
  const key='peak.note.'+reader.dataset.book+'.'+reader.dataset.chapter;
  const t=document.createElement('section');t.className='pk-read';
- t.innerHTML='<div><button id="smaller">字−</button><button id="larger">字＋</button></div><button id="voice">朗读本章</button><details><summary>本章笔记</summary><textarea placeholder="记下一个想法，自动保存在此设备"></textarea></details>';
+ t.innerHTML='<div><button id="smaller">字−</button><button id="larger">字＋</button></div><button id="voice">听本章</button><details><summary>本章笔记</summary><textarea placeholder="记下一个想法，自动保存在此设备"></textarea></details>';
  $('.book-content').before(t);
  let size=read('peak.size',17);
  function resize(by){size=Math.min(27,Math.max(14,size+by));reader.style.setProperty('--readsize',size+'px');write('peak.size',size)}
  resize(0);$('#smaller').onclick=()=>resize(-1);$('#larger').onclick=()=>resize(1);
  const area=t.querySelector('textarea');area.value=read(key,'');area.oninput=()=>write(key,area.value);
- const synth=window.speechSynthesis,btn=$('#voice');let speak=false;
- if(!synth||!window.SpeechSynthesisUtterance)btn.hidden=true;
- else{
- let timer;function stop(){clearTimeout(timer);speak=false;synth.cancel();btn.textContent='朗读本章'}
- btn.onclick=()=>{
- if(speak)return stop();
- const parts=$('.book-content').innerText.match(/[\s\S]{1,150}[。！？\n]|[\s\S]{1,150}/g)||[];
- speak=true;const mins=Number($('#sleep-read')?.value);
- if(mins)timer=setTimeout(stop,mins*60000);
- btn.textContent='停止朗读';
- function next(){if(!speak||!parts.length)return stop();const u=new SpeechSynthesisUtterance(parts.shift());u.lang='zh-CN';u.onend=next;u.onerror=()=>{if(speak){stop();btn.textContent='语音不可用，点此重试'}};synth.speak(u)}next()};
- window.addEventListener('pagehide',stop);
- }
+
 }
 const app=$('#peak-app');if(!app)return;
 let tab='github',span='weekly',q='',data={boards:{}},brief={},saved=read('peak.saved',{}),funds=read('peak.funds',[]),items=[],page=0;
@@ -158,7 +146,12 @@ function picks(){
  }
  return result;
 }
+let rankingsLoading=true;
 function list(){
+ if(rankingsLoading&&!data.time){
+   $('#list').innerHTML='<div class="sheet emptyx" role="status">正在加载榜单…</div>';
+   return;
+ }
  items=[];
  const all=tab==='picks'?picks():tab==='mcp'?data.mcps||[]:data.boards[tab+'-'+span]||[];
  const groups=[...new Set(all.map(r=>insight(r).group).filter(Boolean))];
@@ -296,7 +289,7 @@ setInterval(checkDate,60000);
 render();
 if(page!=='mine')versionSummary();
 Promise.all([get('/api/rankings').catch(()=>{offline=true;return read('peak.cache',data)}),get('/api/desk').catch(()=>({}))]).then(([d,b])=>{
- data=d;brief=b;connect();
+ rankingsLoading=false;data=d;brief=b;connect();
  if(data.time)try{localStorage.setItem('peak.cache',JSON.stringify(data))}catch{}
  if(page==='discover')list();
  if(page==='mine'&&!report.open)mine();
