@@ -1,43 +1,45 @@
-{# 设置页 —— 核心页（不属于任何模块）。
-
-   ⚠️ 这一页**故意是个空壳**：所有值都由 app.js::setupSettings() 从安卓壳的
-   JS 桥（window.RadarNative）里读，页面上没有一行服务端注入的数据。
-
-   为什么这么做：这些设置描述的是"客户端的行为"（自动更新、安装权限），
-   服务端根本不知道也管不着。写成静态壳 + 运行时取值，才不会出现
-   "页面说有新版本、其实服务器自己都不知道"这种假信息。
-
-   ⚠️ 浏览器里没有桥。此时**必须明说"这些设置只在 App 内生效"**，
-   而不是把开关画出来让人点 —— 一个点了没有用的开关比没有开关更糟。
-   所以 #set-native 默认 hidden，只有检测到桥才露出来。 #}
-
-<section data-no-collapse class="panel set-intro">
-  <img src="/static/icons/icon-192.png?v=20261221sun" width="56" height="56" alt="">
-  <div><h2>版本与更新</h2><p id="set-env">正在检测运行环境…</p></div>
-</section>
-
+<header class="edition-head">
+  <a href="/#mine" aria-label="返回我的"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></a>
+  <strong id="edition-title">版本与更新</strong>
+</header>
 <div id="set-native" hidden>
-  <section data-no-collapse class="panel update-card">
-    <div class="version-pair">
-      <div>当前版本<strong id="set-cur">—</strong></div>
-      <div>最新版本<strong id="set-latest">—</strong></div>
+  <section class="edition" id="edition">
+    <svg class="scape" viewBox="0 0 400 326" preserveAspectRatio="none" aria-hidden="true">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#fbfbf6"/><stop offset="1" stop-color="#faf0d9"/></linearGradient><linearGradient id="veil" x2="0" y2="1"><stop stop-color="#fafaf7" stop-opacity="0"/><stop offset="1" stop-color="#fafaf7"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0H400V326H0z"/>
+<path fill="#e2e8d6" d="M0 156Q78 180 146 227T300 207L400 149V326H0Z"/><path fill="#c5dbcd" d="M400 166Q362 167 310 209T170 251L0 217V326H400Z"/><path fill="#a3cabe" d="M0 178C96 198 82 243 194 259S307 221 400 213V326H0Z"/><path fill="#7ba99a" d="M0 213Q32 218 119 267L237 279Q359 249 400 221V326H0Z"/>
+<path fill="#5c887a" d="M0 250Q85 282 205 298Q305 295 400 252V326H0Z"/><path fill="url(#veil)" d="M0 217H400V326H0Z"/>
+<path stroke="#688981" stroke-width="1.4" d="M58 137q7 -2 11 4q2 -7 9 -7M80 119q4 0 7 3q2 -4 6 -4" fill="none" stroke-linecap="round"/></svg>
+    <div id="set-book">
+      <img src="/static/icons/icon-192.png?v=20261221sun" width="76" height="76" alt="">
+      <svg class="turning" viewBox="0 0 76 76" aria-hidden="true">
+        <path d="M38 49Q48 36 61 38L61 55Q48 54 38 61Z"/>
+        <path d="M38 49Q48 36 61 38L61 55Q48 54 38 61Z"/>
+        <path d="M38 49Q48 36 61 38L61 55Q48 54 38 61Z"/>
+      </svg>
+      <svg class="meter" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="0 100"/>
+      </svg>
     </div>
-    <p id="set-detail" class="set-note" hidden></p>
-    <div class="set-actions">
-      <button type="button" class="set-btn" id="set-check">检查更新</button>
-      <button type="button" class="set-btn primary" id="set-dl" hidden>下载并安装</button>
+    <h1>个人情报台</h1>
+    <div class="edition-version"><span id="set-cur"></span><span id="set-latest"></span>
+      <button type="button" id="set-check">检查更新</button>
     </div>
-    <p class="set-note" id="set-msg" role="status"></p>
-    <div class="set-row">
-      <label class="set-label" for="auto-update">
-        <span class="set-name">自动下载新版</span>
-        <span class="set-desc">自动下载后仍需你确认，无法绕过系统安装提示。</span>
-      </label>
-      <span class="set-switch">
-        <input type="checkbox" id="auto-update" role="switch">
-        <i aria-hidden="true"></i>
-      </span>
-    </div>
+    <button type="button" id="set-dl" hidden>
+      <svg viewBox="0 0 36 32" aria-hidden="true">
+<g class="down" fill="none" stroke="var(--arrow)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2v11m-4.5-4.5L18 13l4.5-4.5"/></g>
+<path fill="var(--l)" d="M2 11Q10 10 17 17V28Q10 22 2 23Z"/>
+<path fill="var(--r)" d="M34 11Q26 10 19 17V28Q26 22 34 23Z"/>
+<path class="leaf" fill="var(--r)" d="M32 11Q26 10 19 17V28Q26 22 32 23Z"/>
+<path fill="none" stroke="var(--l)" stroke-width="1.5" stroke-linecap="round" d="M2 26Q11 26 17 30"/><path fill="none" stroke="var(--r)" stroke-width="1.5" stroke-linecap="round" d="M34 26Q25 26 19 30"/></svg>
+      下载更新
+    </button>
+    <p id="set-msg" role="status"></p>
+  </section>
+  <section data-no-collapse class="panel edition-notes" id="edition-notes" hidden>
+    <h2>本次更新</h2>
+    <p id="set-detail"></p>
+    <small>下载完成后，仍需你在系统窗口确认安装。</small>
   </section>
   <section data-no-collapse class="panel" id="set-perm-panel" hidden>
     <h2>安装权限</h2>
@@ -47,6 +49,7 @@
     </div>
   </section>
 
+  <div id="edition-notifications" hidden>
   <section class="panel fold-wrap" data-no-collapse>
     <details class="setting-fold" id="set-remind">
     <summary>规划提醒</summary>
@@ -80,10 +83,12 @@
     </details>
   </section>
 
+  </div>
 </div>
 
 {# 浏览器里看到的版本：把"为什么这里没开关"和"怎么办"一次说清。 #}
 <section data-no-collapse class="panel" id="set-web-only" hidden>
+  <p id="set-env"></p>
   <h2>这些设置只在 App 内生效</h2>
   <p class="prose">
     刷新即可查看新版页面。安装安卓 App 后，可在这里管理安装包更新和提醒。

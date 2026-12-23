@@ -94,15 +94,6 @@ public class MainActivity extends Activity {
     /** 版本检查的最小间隔：壳很少变，启动就弹会变成骚扰。 */
     private static final long UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000;
 
-    /**
-     * 开了"自动更新"之后的检查间隔（1 小时）。
-     *
-     * 为什么比手动模式短得多：用户把这个开关打开，意思就是"你看着办，别问我"。
-     * 还按 6 小时算的话，他一天开两次 App 也可能整整一天收不到更新，
-     * 会以为开关没生效。1 小时既够及时，也不至于每次冷启动都打一次请求。
-     */
-    private static final long AUTO_CHECK_INTERVAL_MS = 60L * 60 * 1000;
-
     /** 下载落地的文件名。
      *
      * 刻意用**固定名**而不是带上版本号：带版本号的话，每升一次版就在
@@ -110,9 +101,6 @@ public class MainActivity extends Activity {
      * 固定名 = 每次覆盖，天然自清理。文件名也不影响安装界面显示什么
      * （那里显示的是 app 的 label），所以没有别的代价。 */
     private static final String DL_FILE = "radar-update.apk";
-
-    /** SharedPreferences 里的键名，集中放一处免得拼错。 */
-    private static final String PREF_AUTO = "auto_update";
 
     /** 个人规划面板的内容，整块 JSON 存在这里。 */
     private static final String PREF_PLANS = "plans_json";
@@ -168,6 +156,14 @@ public class MainActivity extends Activity {
 
     /** 下载互斥。网页上的按钮和壳自己的自动检查是两个入口，不加锁会同时下两份。 */
     private volatile boolean downloading = false;
+    // Inline updater in /settings/. Percentages are published only by the APK reader.
+    private static final int BOOK_IDLE = -1, BOOK_CHECK = -2, BOOK_STREAM = -3,
+            BOOK_FAILED = -4, BOOK_INSTALL = -5;
+    private volatile int bookProgress = BOOK_IDLE;
+    private boolean bookActive() {
+        int state = bookProgress;
+        return state == BOOK_CHECK || state == BOOK_STREAM || state >= 0;
+    }
     private boolean resumedOnce;
 
     /**
@@ -340,39 +336,6 @@ public class MainActivity extends Activity {
             });
         }
 
-        /**
-         * "自动更新"开关的当前值。设置页拿它来画开关的初始状态。
-         *
-         * ⚠️ 真值在原生这边（SharedPreferences），不在网页的 localStorage 里。
-         * 网页那份只是显示用 —— 两边各存一份迟早会不一致，
-         * 而不一致的表现是"开关看着是开的、实际没生效"，很难查。
-         */
-        @JavascriptInterface
-        public boolean getAutoUpdate() {
-            return autoUpdateEnabled();
-        }
-
-        /**
-         * 开关"自动更新"。
-         *
-         * 打开时立刻查一次：用户刚表达完"我要自动更新"，如果还要等下一个
-         * 小时窗口才动，他会觉得开关没反应。
-         */
-        @JavascriptInterface
-        public void setAutoUpdate(final boolean on) {
-            if (prefs != null) {
-                prefs.edit().putBoolean(PREF_AUTO, on).apply();
-            }
-            if (on) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        checkUpdate(true);
-                    }
-                });
-            }
-        }
-
         /** 现在能不能安装应用（即"安装未知应用"是否已授权）。设置页据此决定要不要显示授权卡片。 */
         @JavascriptInterface
         public boolean canInstall() {
@@ -402,6 +365,20 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     checkUpdate(true, true);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public int bookUpdateProgress() {
+            return bookProgress;
+        }
+
+        @JavascriptInterface
+        public void downloadBookUpdate() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (!downloading && !bookActive()) checkUpdate(true, true, true);
                 }
             });
         }
@@ -634,41 +611,26 @@ public class MainActivity extends Activity {
     }
 
     // ================================================================== 检测新版本
-    /**
-     * 问服务器"现在最新是哪个版本"，比自己新就提示 —— 或者，开了自动更新就直接下。
-     *
-     * 几条刻意的选择：
-     *   · **放后台线程** —— 网络请求绝不能上主线程（会 ANR）。
-     *   · **失败就静默** —— 自动查更新失败绝不能打扰用户，它只是个附赠能力。
-     *   · **间隔随模式而变**：手动模式 6 小时最多一次（免得变成骚扰），
-     *     自动模式 1 小时（用户已经说了"你看着办"）。
-     *   · **"跳过这个版本"只在会弹窗的那条路径上生效** —— 开了自动更新时
-     *     那个按钮根本看不到，再去拦就成了开关不起作用。
-     *   · **主动模式跳过所有闸门** —— 用户点了"检查更新"却什么也不发生，是最糟的体验。
-     *   · **下载在 App 内完成**（见 startDownload）。以前是丢给系统浏览器，
-     *     用户得在两个应用之间来回跳，下完还要自己找安装包 —— 现在不用了。
-     *
-     * @param manual        人主动触发的（必须有反馈）
-     * @param forceDownload 不管开关如何，发现新版就直接下（设置页的"下载并安装"）
-     */
+    /** 自动检查遵守六小时间隔和跳过偏好。手动检查始终返回反馈，只有明确点击才下载。 */
     private void checkUpdate(final boolean manual) {
         checkUpdate(manual, false);
     }
 
     private void checkUpdate(final boolean manual, final boolean forceDownload) {
-        if (downloading) return;
-        final boolean auto = autoUpdateEnabled();
+        checkUpdate(manual, forceDownload, false);
+    }
+
+    private void checkUpdate(final boolean manual, final boolean forceDownload, final boolean inline) {
+        if (downloading || bookActive()) return;
+        if (inline) bookProgress = BOOK_CHECK;
         if (!manual) {
             // 只有自动触发才看间隔。主动模式跳过 —— 见上面注释。
-            final long interval = auto ? AUTO_CHECK_INTERVAL_MS : UPDATE_CHECK_INTERVAL_MS;
+            final long interval = UPDATE_CHECK_INTERVAL_MS;
             final long last = prefs.getLong("last_check", 0L);
             if (System.currentTimeMillis() - last < interval) {
                 return;
             }
         }
-        // 这一趟要不要"静默自动下"：要开过开关，且不是设置页里手动按的下载。
-        final boolean autoThisRun = auto && !forceDownload;
-
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -693,6 +655,12 @@ public class MainActivity extends Activity {
                             sb.append(line);
                         }
                     } finally {
+                    // UI queue order ensures startDownload has run before this fallback.
+                    if (inline) runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (bookProgress == BOOK_CHECK) bookProgress = BOOK_FAILED;
+                        }
+                    });
                         r.close();
                     }
                     final JSONObject o = new JSONObject(sb.toString());
@@ -720,21 +688,15 @@ public class MainActivity extends Activity {
                     }
                     // 自动模式尊重"跳过这个版本"；用户主动来问时**不再拦截** ——
                     // 他既然主动问了，就是想知道，哪怕之前点过"跳过"。
-                    if (!manual && !autoThisRun && prefs.getInt("skipped", 0) >= code) {
+                    if (!manual && prefs.getInt("skipped", 0) >= code) {
                         return;
                     }
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (isFinishing() || isDestroyed() || downloading) return;
+                            if (isFinishing() || isDestroyed() || downloading || (!inline && bookActive())) return;
                             if (forceDownload) {
-                                startDownload(code, shown, path, false);
-                            } else if (autoThisRun && autoUpdateEnabled()) {
-                                // 用户要的就是"不用管"：不弹窗，直接下。
-                                // 进度也不弹框 —— 冷启动时糊一个不能取消的进度框
-                                // 会把"打开看一眼"这件事挡住，得不偿失。
-                                toastUi(getString(R.string.update_auto_started, shown));
-                                startDownload(code, shown, path, true);
+                                startDownload(code, shown, path, inline);
                             } else {
                                 promptUpdate(code, shown, path, notes);
                             }
@@ -753,11 +715,6 @@ public class MainActivity extends Activity {
                 }
             }
         }, "update-check").start();
-    }
-
-    /** 开没开"自动更新"。prefs 在某些早期调用路径上可能还没初始化。 */
-    private boolean autoUpdateEnabled() {
-        return prefs != null && prefs.getBoolean(PREF_AUTO, false);
     }
 
     /** 在主线程上弹一个 Toast；Activity 已经不在了就安静吞掉。 */
@@ -822,21 +779,19 @@ public class MainActivity extends Activity {
      * 点更新 → 跳浏览器 → 等下载 → 再点通知/文件 → 点安装。
      * 用户的原话是"每次都需要我自己点"，指的就是这个。
      *
-     * @param silent 自动更新模式：不弹进度框。用户在冷启动时糊一个不能取消的
-     *               进度框挡在内容前面，比"没提示"更烦。
+     * @param inline 由设置页显示实时进度，其他入口使用原生对话框。
      */
-    private void startDownload(final int code, final String shown,
-                               final String path, final boolean silent) {
-        if (downloading) {
-            return;                      // 网页按钮和自动检查是两个入口，必须互斥
-        }
+    private void startDownload(final int code, final String shown, final String path,
+                               final boolean inline) {
+        if (downloading || (!inline && bookActive())) return;
         File dir = getExternalFilesDir(null);
         if (dir == null) {
             dir = getCacheDir();
         }
         final File out = new File(dir, DL_FILE);
         downloading = true;
-        if (!silent) {
+        if (inline) bookProgress = BOOK_STREAM;
+        if (!inline) {
             showDownloadDialog(shown);
         }
 
@@ -875,7 +830,8 @@ public class MainActivity extends Activity {
                             int pct = (int) (got * 100 / total);
                             if (pct != lastPct) {
                                 lastPct = pct;
-                                setDownloadProgress(shown, pct);
+                                if (inline) bookProgress = Math.min(100, pct);
+                                else setDownloadProgress(shown, pct);
                             }
                         }
                     }
@@ -893,11 +849,9 @@ public class MainActivity extends Activity {
                         failDownload();
                         return;
                     }
+                    if (inline) bookProgress = BOOK_INSTALL;
                     downloading = false;
                     hideDownloadDialog();
-                    if (silent) {
-                        toastLater(getString(R.string.update_auto_ready));
-                    }
                     installApk(out);
                 } catch (Exception e) {
                     // 断网、磁盘满、下载中被切…… 一律按"下载失败"处理，别崩
@@ -914,6 +868,7 @@ public class MainActivity extends Activity {
     }
 
     private void failDownload() {
+        if (bookActive()) bookProgress = BOOK_FAILED;
         downloading = false;
         hideDownloadDialog();
         toastLater(getString(R.string.update_dl_failed));
@@ -1497,8 +1452,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
-        // 首次启动已在 onCreate 检查，之后回到前台沿用一小时检查间隔。
-        if (resumedOnce && autoUpdateEnabled() && pendingApk == null) {
+        // 首次启动已在 onCreate 检查，之后回到前台沿用六小时检查间隔。
+        if (resumedOnce && pendingApk == null) {
             checkUpdate(false);
         }
         resumedOnce = true;

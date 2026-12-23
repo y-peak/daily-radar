@@ -95,3 +95,8 @@
 - 成长、书房与选书共用封面。续读展示章节位置，书架显示已完成章节。点击封面及标题展开详情和操作。发现页收拢榜单说明，更新页突出版本和检查入口，提醒与简报支持展开。代码见 radar/static/jackets.js、growth.js、peak.js、app.js、peak.css 与 reader、settings、base 模板。9 张已核图的 Open Library 参考封面单独部署，恢复方式见 PORTAL.md。
 - 隔离浏览器验证 390/360/320px、深浅色、大字、减少动态效果、选书、下载、状态迁移与笔记保留、续读、榜单详情与设置定位。模拟安卓桥与阅读数据，未连接真机。22 项 Python 单测、选书排序与 1109 项冒烟检查通过。
 - 服务器副本生成 568 页，保留旧站备份 /root/radar-releases/20261223-edition-VDTX/backup。发布后 HTTPS 核对认证、版本、选书和 14 个静态资源摘要。网页共用，安卓仍是 1.9（10），无需新 APK。待确认实机阅读手感。
+
+## 2026-12-24 书页更新与 Android 1.10 已上线
+
+- 我的 → 版本与更新采用 C 版山景，点打开的书手动下载。通知与简报移至「我的 → 规划与通知设置」。旧壳加载新版网页时关闭旧自动下载偏好。1.10（11）保留前台按间隔检查，版本页下载走 MainActivity 的 bookUpdateProgress，真实下载期间翻页并显示进度。旧客户端升级本次及原生弹窗路径沿用原生下载窗口。系统确认安装。相关文件在 radar/templates/settings.html、radar/static/app.js、peak.css、peak.js 和 app/android/java/com/ypeak/radar/MainActivity.java。
+- 服务端副本构建 624 页，备份在 /root/radar-releases/20261224-book-Pz4r/backup。签名、版本码和对齐验证通过。HTTPS 复核 /settings/、/api/app、三个下载地址的鉴权及 APK 摘要，核对静态资源与书库。22 项单测、1105 项冒烟、选书排序和浏览器回归通过，模拟 320/360/390px、授权、旧壳下载、新壳进度与失败重试。未连实机，覆盖安装及原生进度回传待实测。

@@ -629,7 +629,7 @@
          一个点了没有反应的开关，比没有开关更让人困惑。
 
      页面结构在 templates/settings.html，样式在 style.css 第 32 节。 */
-  // 两个入口共用原生偏好。读取版本不会触发下载。
+  // 合并并发版本查询。读取版本不会触发下载。
   var pendingVersion;
   function latestVersion() {
     if (pendingVersion) return pendingVersion;
@@ -646,34 +646,12 @@
     })]).then(function (o) { clear(); return o; }, function (e) { clear(); throw e; });
     return pendingVersion;
   }
-  function bindAutoUpdate(sw, feedback) {
-    var native = window.RadarNative;
-    var on;
-    try { on = sw.checked = !!native.getAutoUpdate(); } catch (e) {
-      sw.disabled = sw.indeterminate = true;
-      feedback("暂时无法读取自动更新设置，请重新打开。", "is-warn");
-      return;
-    }
-    sw.addEventListener("change", function () {
-      try {
-        native.setAutoUpdate(sw.checked);
-        if (!!native.getAutoUpdate() !== sw.checked) throw Error();
-        on = sw.checked;
-      } catch (e) {
-        sw.checked = on;
-        feedback("设置未确认，请重新打开检查。", "is-warn");
-        return;
-      }
-      vibrate(on ? 12 : 6);
-      feedback(on ? "已开启自动下载，安装时请在系统弹窗确认。" : "已关闭自动下载，发现新版时会先询问。", "is-ok");
-      // 旧壳打开开关后仍受冷启动检查间隔限制。有新版才补一次主动检查。
-      if (on) latestVersion().then(function (o) {
-        var code = native.versionCode();
-        if (code > 0 && code <= 9 && o.versionCode > code && native.getAutoUpdate()) native.checkForUpdate();
-      }).catch(function () {});
-    });
-  }
-  window.RadarUpdates = {latest: latestVersion, bind: bindAutoUpdate, toast: toast};
+  window.RadarUpdates = {latest: latestVersion, toast: toast};
+  // Older shells remember the retired switch. Do not leave silent downloads enabled.
+  try {
+    var legacy = window.RadarNative;
+    if (legacy && legacy.getAutoUpdate && legacy.getAutoUpdate()) legacy.setAutoUpdate(false);
+  } catch (e) { /* Bridge unavailable on this client. */ }
 
   function setupSettings() {
     var envEl = document.getElementById("set-env");
@@ -681,7 +659,11 @@
     var native = window.RadarNative;
     function openSettingsSection() {
       var section = document.getElementById(location.hash.slice(1));
-      if (section && section.classList.contains("setting-fold")) {
+      var notifications = !!(section && section.classList.contains("setting-fold"));
+      document.getElementById("edition-notifications").hidden = !notifications;
+      document.getElementById("edition-title").textContent = notifications ? "规划与通知设置" : "版本与更新";
+      document.body.classList.toggle("notification-mode", notifications);
+      if (notifications) {
         section.open = true;
         section.scrollIntoView({block:"start"});
       }
@@ -696,13 +678,13 @@
       return;
     }
 
-    envEl.textContent = "安卓客户端";
+    envEl.textContent = "安卓 App";
     envEl.classList.remove("is-warn");
     if (nativeBox) nativeBox.hidden = false;
     window.addEventListener("hashchange", openSettingsSection);
     requestAnimationFrame(openSettingsSection);
 
-    var sw = document.getElementById("auto-update");
+    var book = document.getElementById("set-book");
     var curEl = document.getElementById("set-cur");
     var latestEl = document.getElementById("set-latest");
     var msgEl = document.getElementById("set-msg");
@@ -724,16 +706,16 @@
       msgEl.className = "set-note" + (cls ? " " + cls : "");
     }
 
-    /* ---------------- 自动更新开关 ---------------- */
-    if (sw) bindAutoUpdate(sw, say);
-
     /* ---------------- 安装权限 ----------------
        只在"还没授权"时才把这块露出来 —— 已经能装了还摆一个授权按钮，
        会让人以为哪里没配好。从系统设置页返回时补查一次。 */
     function paintPerm() {
       var ok = true;
       try { ok = native.canInstall(); } catch (e) {}
-      if (permPanel) permPanel.hidden = !!ok;
+      if (permPanel) {
+        if (ok && !permPanel.hidden) say("");
+        permPanel.hidden = !!ok || dlBtn.hidden;
+      }
       return ok;
     }
     if (permBtn) {
@@ -747,76 +729,86 @@
     });
 
     /* ---------------- 版本信息 ---------------- */
-    function paintLatest(o) {
-      var code = o.versionCode || 0;
-      var name = o.versionName || String(code);
-      var newer = code > curCode;
-      if (latestEl) {
-        latestEl.textContent = "";
-        latestEl.appendChild(document.createTextNode("v" + name));
-        if (newer) {
-          var b = document.createElement("span");
-          b.className = "set-badge";
-          b.textContent = "有新版本";
-          latestEl.appendChild(b);
-        }
-      }
-      if (dlBtn) dlBtn.hidden = !newer;
-      return newer;
-    }
-
     var detail = document.getElementById("set-detail");
-    var checkId = 0;
+    var notes = document.getElementById("edition-notes");
+    var progressTimer, pending = false;
     function refresh() {
-      var id = ++checkId;
-      if (dlBtn) dlBtn.hidden = true;
-      say("正在检查…", "is-busy");
+      if (pending) return;
+      pending = true;
+      dlBtn.hidden = notes.hidden = true;
       checkBtn.disabled = true;
+      checkBtn.hidden = false;
       checkBtn.textContent = "正在检查…";
-      latestEl.textContent = "—";
-      detail.hidden = true;
-      latestVersion()
-        .then(function (o) {
-          if (id !== checkId) return;
-          if (!curCode || !o || !(o.versionCode > 0)) { say("检查失败，请检查网络后重试", "is-warn"); return; }
-          var newer = paintLatest(o);
-          if (newer) {
-            detail.textContent = [o.size > 0 ? Math.ceil(o.size/1024) + " KB" : "", o.notes].filter(Boolean).join(" · ");
-            detail.hidden = !detail.textContent;
-          }
-          say(newer
-            ? ("有新版本 v" + (o.versionName || o.versionCode) + "，可以下载安装")
-            : "已是最新版本",
-            newer ? "is-busy" : "is-ok");
-        })
-        .catch(function () { if (id === checkId) say("检查失败，请检查网络后重试", "is-warn"); })
-        .then(function () {
-          if (id === checkId) { checkBtn.disabled = false; checkBtn.textContent = "检查更新"; }
-        });
-    }
-    refresh();
-
-    if (checkBtn) {
-      checkBtn.addEventListener("click", function () {
-        vibrate(10);
-        /* 让原生跳闸查一次（它同时会更新"上次检查时间"并给反馈） */
-        try { native.checkForUpdate(); } catch (e) {}
-        refresh();
+      latestEl.textContent = "";
+      say("");
+      latestVersion().then(function (o) {
+        if (!curCode) throw Error();
+        var newer = o.versionCode > curCode;
+        if (newer) latestEl.textContent = " → " + (o.versionName || o.versionCode);
+        dlBtn.hidden = !newer;
+        checkBtn.hidden = newer;
+        detail.textContent = (o.notes || "").trim();
+        notes.hidden = !detail.textContent || (!newer && o.versionCode !== curCode);
+        notes.querySelector("h2").textContent = newer ? "新版亮点" : "本次更新";
+        if (!newer) say("已是最新版本", "is-ok");
+        paintPerm();
+        if (newer && native.bookUpdateProgress) readProgress(false);
+      }).catch(function () {
+        say("检查失败，请检查网络后重试", "is-warn");
+      }).then(function () {
+        pending = false;
+        checkBtn.disabled = false;
+        checkBtn.textContent = "检查更新";
       });
     }
+    checkBtn.addEventListener("click", function () { vibrate(10); refresh(); });
 
-    if (dlBtn) {
-      dlBtn.addEventListener("click", function () {
-        vibrate(12);
-        if (!paintPerm()) {
-          say("请先允许本应用「安装未知应用」", "is-warn");
-          try { native.openInstallSettings(); } catch (e) {}
-          return;
+    // Codes match MainActivity. An unknown file size never produces a fake percent.
+    function readProgress(starting) {
+      clearTimeout(progressTimer);
+      var value;
+      try { value = native.bookUpdateProgress(); } catch (e) { value = -4; }
+      var active = value === -2 || value === -3 || value >= 0;
+      if (starting && !active) {
+        progressTimer = setTimeout(function () { readProgress(false); }, 300);
+        return;
+      }
+      dlBtn.hidden = active;
+      dlBtn.disabled = false;
+      book.classList.toggle("busy", active);
+      book.querySelector("circle").setAttribute("stroke-dasharray", Math.max(0, value) + " 100");
+      if (active) {
+        say(value === -2 ? "正在连接…" : value === -3 ? "正在下载…" : "已下载 " + value + "%", "is-busy");
+        progressTimer = setTimeout(function () { readProgress(false); }, 120);
+      } else if (value === -4) {
+        say("下载失败，请检查网络后重试", "is-warn");
+      } else if (value === -5) {
+        say("已下载，请在系统窗口确认安装。", "is-ok");
+      }
+    }
+    dlBtn.addEventListener("click", function () {
+      vibrate(12);
+      if (!paintPerm()) {
+        say("请先允许本应用「安装未知应用」", "is-warn");
+        try { native.openInstallSettings(); } catch (e) {}
+        return;
+      }
+      dlBtn.disabled = true;
+      say("已请求下载，请留意安装提示。", "is-busy");
+      try {
+        if (native.downloadBookUpdate && native.bookUpdateProgress) {
+          native.downloadBookUpdate();
+          readProgress(true);
+        } else {
+          native.downloadUpdate();
+          setTimeout(function () { dlBtn.disabled = false; }, 1500);
         }
-        say("已请求下载，请留意安装提示。", "is-busy");
-        try { native.downloadUpdate(); } catch (e) { say("下载没能启动", "is-warn"); }
-      });
-    }
+      } catch (e) {
+        dlBtn.disabled = false;
+        say("下载没能启动，请重试", "is-warn");
+      }
+    });
+    refresh();
 
     /* ---------------- 规划提醒 ----------------
        这一块显示的每一条事实都来自原生（native.reminderInfo()），网页不自己算：

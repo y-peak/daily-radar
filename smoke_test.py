@@ -1725,18 +1725,10 @@ try:
     check("下载失败有提示", lambda: has('name="update_dl_failed"', _strs))
     check("需要授权时有提示", lambda: has('name="update_need_perm"', _strs))
 
-    # --- 4b. ⭐ 自动更新开关（1.5）
-    check("壳里有自动更新开关的存值", lambda: has('PREF_AUTO = "auto_update"', _act))
-    # 自动模式要更及时：用户既然把开关打开了，还按 6 小时算会让他以为没生效。
-    # 这里把两个间隔的**字面值**都钉住 —— 只查常量名的话，把两者改成一样也照样过。
-    check("自动模式检查间隔比手动模式短",
-          lambda: has("AUTO_CHECK_INTERVAL_MS = 60L * 60 * 1000", _act)
-          and has("UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000", _act))
-    check("自动模式下不弹窗、直接下", lambda: has("autoThisRun", _act))
-    check("自动模式下静默下载（不弹进度框）",
-          lambda: has("startDownload(code, shown, path, true)", _act))
-    check("桥暴露 getAutoUpdate", lambda: has("boolean getAutoUpdate()", _act))
-    check("桥暴露 setAutoUpdate", lambda: has("void setAutoUpdate(final boolean on)", _act))
+    check("按间隔检查，用户手动下载", lambda: has("UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000", _act)
+          and "autoThisRun" not in _act)
+    check("书页更新接口", lambda: has("int bookUpdateProgress()", _act)
+          and has("void downloadBookUpdate()", _act) and has("BOOK_FAILED", _act))
     check("桥暴露 canInstall", lambda: has("boolean canInstall()", _act))
     check("桥暴露 openInstallSettings", lambda: has("void openInstallSettings()", _act))
     check("桥暴露 downloadUpdate", lambda: has("void downloadUpdate()", _act))
@@ -1988,7 +1980,7 @@ try:
     check("设置页模板存在", lambda: eq(_set_tpl.count("<section") >= 3, True))
 
     # --- 该有的控件 ---
-    for _id in ("set-env", "set-native", "set-web-only", "auto-update",
+    for _id in ("set-env", "set-native", "set-web-only", "set-book",
                 "set-cur", "set-latest", "set-check", "set-dl",
                 "set-perm-panel", "set-perm"):
         check(f"模板含 #{_id}", (lambda i: (lambda: has(f'id="{i}"', _set_tpl)))(_id))
@@ -2014,13 +2006,13 @@ try:
 
     # 文案必须诚实：系统那一次安装确认绕不过去，不能假装零打扰
     check("如实说明系统确认绕不过去",
-          lambda: has("无法绕过", _set_tpl))
+          lambda: has("确认安装", _set_tpl))
 
     # --- 前端接线 ---
     check("app.js 有 setupSettings", lambda: has("function setupSettings()", _js_src))
     check("app.js 启动了 setupSettings", lambda: has("setupSettings();", _js_src))
-    check("读自动更新开关", lambda: has("native.getAutoUpdate()", _js_src))
-    check("写自动更新开关", lambda: has("native.setAutoUpdate(", _js_src))
+    check("移除自动下载入口", lambda: eq('id="auto-update"' in _set_tpl, False))
+    check("新版使用书页下载进度", lambda: has("native.bookUpdateProgress()", _js_src))
     check("读安装权限", lambda: has("native.canInstall()", _js_src))
     check("跳授权页", lambda: has("native.openInstallSettings()", _js_src))
     check("手动下载安装", lambda: has("native.downloadUpdate()", _js_src))

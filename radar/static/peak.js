@@ -231,15 +231,12 @@ function mine(){
  app.innerHTML='<h1>我的</h1><section class="sheet mine-card">'+
    '<a class="mine-version" href="/settings/"><img src="/static/icons/icon-192.png?v=20261221sun" alt="" width="54" height="54">'+
    '<span><strong>版本与更新'+name+'</strong><small id="mine-version" role="status">'+(native?'正在检查…':'浏览器 · 查看安卓版本')+'</small></span></a>'+
-   (native?'<div class="set-row"><label class="set-label" for="mine-auto"><span class="set-name">自动下载新版</span><span class="set-desc" id="mine-feedback" role="status">安装时需要你确认</span></label>'+
-   '<span class="set-switch"><input type="checkbox" role="switch" id="mine-auto"><i aria-hidden="true"></i></span></div>':'')+
    '</section><div class="sheet mine-menu">'+menuRow('book','/reader/','我的书房')+menuRow('note','#practice','实践与读书笔记')+
    menuRow('chart','#funds','自选基金与市场')+(native?menuRow('bell','/settings/#set-remind','规划与通知设置'):menuRow('download','/app','下载 Android 客户端'))+
    '</div><small class="mine-note">收藏和自选保存在这台设备，阅读记录可按书同步。</small>'+
    heading('我的收藏 · '+Object.keys(saved).length,'#discover','去发现')+
    (Object.keys(saved).length?rows(Object.values(saved).reverse()):'<a class="sheet emptyx" href="#discover">在「发现」中点收藏图标，把想试的工具留在这里。</a>');
  if(native){
-   RadarUpdates.bind($('#mine-auto'),msg=>{$('#mine-feedback').textContent=msg});
    versionSummary();
  }
 }

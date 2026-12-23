@@ -18,7 +18,7 @@
 <link rel="icon" href="/static/icons/favicon.ico?v=21sun">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v=21sun">
 <link rel="stylesheet" href="/static/style.css?v={{ asset_ver }}">
-<link rel="stylesheet" href="/static/peak.css?v=20261223shelf">
+<link rel="stylesheet" href="/static/peak.css?v=20261224book">
 {% if active == "reader" %}<link rel="stylesheet" href="/static/library.css?v=21c">{% endif %}
 </head>
 <body class="peak {% if active == 'reader' %}reader-page{% elif active == 'settings' %}settings-page{% endif %}{% if not active %}desk{% endif %}" data-fingerprint="{{ fingerprint }}">
@@ -223,7 +223,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="/static/app.js?v={{ asset_ver }}-g4"></script>
+<script src="/static/app.js?v={{ asset_ver }}-g5"></script>
 <nav id="peak-nav" aria-label="主导航">
 {% for id,name,url,path in [
 ('today','成长','/','M12 21v-8M12 14C5 14 3 10 3 5c6 0 9 3 9 9ZM12 10c0-5 3-8 9-8 0 5-2 8-9 8ZM7 21h10'),
@@ -240,7 +240,7 @@
 <script src="/static/jackets.js?v=20261223shelf"></script>
 <script src="/static/growth.js?v=20261223shelf"></script>
 {% endif %}
-<script src="/static/peak.js?v=20261223shelf"></script>
+<script src="/static/peak.js?v=20261224book"></script>
 {% if active == "reader" or not active %}<script src="/static/library.js?v=20261223wr"></script>{% endif %}
 </body>
 </html>

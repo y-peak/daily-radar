@@ -247,38 +247,10 @@ const snap = `(() => {
   check("「只在 App 内生效」块隐藏", !s.webShown);
   check("当前版本来自桥（v1.4）", s.cur === "v1.4", s.cur);
   check("最新版本来自 /api/app（v9.9）", typeof s.latest === "string" && s.latest.indexOf("9.9") !== -1, s.latest);
-  check("标出「有新版本」", s.badge === "有新版本", s.badge);
-  check("露出「下载并安装」按钮", s.dlShown);
+  check("新版显示下载入口", s.dlShown);
   check("未授权时露出安装权限卡片", s.permShown);
-  check("提示文案说可以下载安装",
-    typeof s.msg === "string" && s.msg.indexOf("可以下载安装") !== -1, s.msg);
-  check("开关初值取自桥（默认关）", s.checked === false);
-
-  // ---- 自动更新开关
-  await evalJs(`document.getElementById("auto-update").click()`);
-  await sleep(250);
-  s = await evalJs(snap);
-  check("点开关 → 调了 setAutoUpdate(true)",
-    s.calls.indexOf("setAutoUpdate:true") !== -1, s.calls);
-  check("开关变成已选", s.checked === true);
-  check("开关动作给了反馈且是成功态",
-    s.msgClass.indexOf("is-ok") !== -1 && s.msg.indexOf("已开启") !== -1, s.msg);
-
-  // ---- 再点一次应当关掉（开关必须能双向）
-  await evalJs(`document.getElementById("auto-update").click()`);
-  await sleep(250);
-  s = await evalJs(snap);
-  check("再点一次 → setAutoUpdate(false)",
-    s.calls.indexOf("setAutoUpdate:false") !== -1, s.calls);
-  check("开关回到未选", s.checked === false);
-
-  // ---- 检查更新
-  await evalJs(`document.getElementById("set-check").click()`);
-  await sleep(400);
-  s = await evalJs(snap);
-  check("点「检查更新」→ 调了 checkForUpdate",
-    s.calls.indexOf("checkForUpdate") !== -1, s.calls);
-
+  check("移除自动下载选项", await evalJs('!document.getElementById("auto-update")'));
+  check("只查版本，不触发原生下载", !s.calls.includes("downloadUpdate"));
   // ---- ⭐ 未授权时点下载，必须**转去授权**而不是硬下。
   //      这是产品规则（硬下必然在安装那一步失败，用户只会看到"更新没反应"），
   //      所以先验它，再去授权验正常路径。
