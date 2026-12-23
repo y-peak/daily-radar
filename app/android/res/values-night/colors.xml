@@ -1,0 +1,7 @@
+<resources>
+    <color name="brand">#98e0b2</color>
+    <color name="brand_bg">#101917</color>
+    <color name="brand_text">#edf5ef</color>
+    <color name="surface">#192722</color>
+    <bool name="light_bars">false</bool>
+</resources>

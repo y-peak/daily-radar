@@ -1,11 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!--
-  配色直接对齐站点（radar/core/render.py 里的 theme_color / background_color），
-  这样启动瞬间的底色和页面底色一致，不会闪一下白或黑。
--->
 <resources>
-    <color name="brand">#103c35</color>
+    <color name="brand">#066e59</color>
     <color name="brand_bg">#f6f6f0</color>
     <color name="brand_text">#192e2b</color>
+    <color name="surface">#ffffff</color>
     <color name="ic_launcher_background">#103c35</color>
+    <color name="lime">#cef477</color>
+    <bool name="light_bars">true</bool>
 </resources>

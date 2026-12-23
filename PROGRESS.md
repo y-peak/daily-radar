@@ -83,3 +83,9 @@
 - github-weekly 的 publish_mac.py 在既有登录任务归档后调用 skill_catalog.py。Mac 外接盘 01-Workspace/OpenSource/Trending/技能清单.md 是摘要，.skill-catalog.json 为可检索索引。按仓库和正文去重，核对归档版本，按本机规则初筛。12 月 23 日 17:10 快照配合本地 48 仓，得到 6740 项，5040 已初分，1700 待细分，另有 56 条榜单线索未匹配。无额外云端调用。
 - 自有技能仓库的 peak-radar 可查清单，peak-github 用已登录的 gh 核对仓库和构建，peak-interview 可按要求逐问小说或产品选择。新 Codex 进程验证发现三个入口，实测区分 Peak Remote 的个人 Fork 及上游。HyperFrames 保留候选。未将外部技能接入 DSH 或安卓。
 - 离线测试 8 项在系统与定时任务使用的 Python 均通过。用实际归档跑过本地步骤和重建，模拟发布验证只上传原有载荷。下次自然采集后查看 PeakRadar.log 中 Local skills indexed。未发布网页、APK，未推送 Git。详见 github-weekly/README.md。
+
+## 2026-12-23 Android 1.9 已发布
+
+- 复核原签名与线上 1.8 一致，签名库及口令已从下载目录移至分开的受限位置。新增 app/android/build_mac.py 支持从上一版核验签名与版本，旧 build.sh 缺材料时停止。构建和发布步骤见 PORTAL.md。
+- 已发布 com.ypeak.radar 1.9，版本码 10，原桌面图标更新、前台按间隔检查和手动下载改动随包生效。更新对话框加入说明，调整原生主题、断网重试及 Android 15+ 系统栏和键盘留白。
+- 占位编译和正式编译通过，旧版本码构建被拒绝。签名、对齐、权限及包名核验通过。HTTPS 确认 /api/app 与三个下载地址需鉴权，返回 136487 字节并与本地摘要一致。服务器保留旧包，无需卸载。未连接安卓设备，覆盖安装、真实显示及自动更新仍待实机验证。

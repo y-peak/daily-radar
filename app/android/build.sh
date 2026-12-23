@@ -140,11 +140,9 @@ export PATH="$JDK/bin:$BT:$PATH"
 if [ -f "$BT/aapt2.exe" ]; then
     AAPT2="$BT/aapt2.exe"; D8="$BT/d8.bat"
     APKSIGNER="$BT/apksigner.bat"; ZIPALIGN="$BT/zipalign.exe"
-    KEYTOOL="$JDK/bin/keytool.exe"
 else
     AAPT2="$BT/aapt2"; D8="$BT/d8"
     APKSIGNER="$BT/apksigner"; ZIPALIGN="$BT/zipalign"
-    KEYTOOL="$JDK/bin/keytool"
 fi
 
 PY="${PYTHON:-}"
@@ -156,29 +154,16 @@ fi
 # ---------------------------------------------------------------- 签名密钥
 KS_WIN="${RADAR_APK_KEYSTORE:-C:/Users/y_pea/.workbuddy/keys/radar-apk.jks}"
 KS="$(to_unix "$KS_WIN")"
-KS_PASS="${RADAR_APK_PASS:-}"
-if [ -z "$KS_PASS" ]; then
-    if [ -f "$KS.pass" ]; then
-        KS_PASS="$(tr -d ' \r\n' < "$KS.pass")"
-    else
-        # 口令随机生成，存到**仓库外**。密钥必须稳定：换了签名密钥，
-        # 手机就得先卸载旧版才能装新版（签名不一致会被系统拒绝覆盖）。
-        mkdir -p "$(dirname "$KS")"
-        KS_PASS="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-        printf '%s\n' "$KS_PASS" > "$KS.pass"
-        chmod 600 "$KS.pass" 2>/dev/null || true
-        echo "· 已生成签名口令 → $KS.pass（请勿提交/删除）"
-    fi
+# 已发布的 App 必须沿用原签名，缺失时禁止生成替代密钥。
+if [ ! -s "$KS" ]; then
+    echo "缺少原签名库，已停止构建。Mac 请使用 build_mac.py。" >&2
+    exit 2
 fi
-
-if [ ! -f "$KS" ]; then
-    mkdir -p "$(dirname "$KS")"
-    echo "· 生成签名密钥 → $KS"
-    "$KEYTOOL" -genkeypair -v \
-        -keystore "$KS_WIN" -alias radar -keyalg RSA -keysize 2048 -validity 10000 \
-        -storepass "$KS_PASS" -keypass "$KS_PASS" \
-        -dname "CN=Personal Radar, OU=Home, O=YPeak, C=CN" >/dev/null 2>&1
+if [ -z "${RADAR_APK_PASS:-}" ]; then
+    [ -s "$KS.pass" ] || { echo "缺少签名口令" >&2; exit 2; }
+    RADAR_APK_PASS="$(tr -d '\r\n' < "$KS.pass")"
 fi
+export RADAR_APK_PASS
 
 # ---------------------------------------------------------------- 准备构建目录
 echo "· 构建目录 $B"
@@ -379,7 +364,7 @@ echo "· 6/6 zipalign + apksigner"
 SIGNED_WIN="$B/radar-$VERSION_NAME.apk"
 "$APKSIGNER" sign \
     --ks "$KS_WIN" --ks-key-alias radar \
-    --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
+    --ks-pass env:RADAR_APK_PASS \
     --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
     --out "$SIGNED_WIN" "$B/aligned.apk"
 

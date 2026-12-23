@@ -10,7 +10,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
+import android.view.WindowInsets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
         // 站点只有 https，明文一律不放行
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        web.setBackgroundColor(Color.WHITE);
+        web.setBackgroundColor(getColor(R.color.brand_bg));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         // 站点靠 Cookie 鉴权（首次带 ?t= 种下，一年有效），WebView 默认就是开的，
         // 这里显式打开只是为了防止某些 ROM 的默认值不一致。
@@ -232,6 +232,19 @@ public class MainActivity extends Activity {
         buildOfflineView();
 
         FrameLayout root = new FrameLayout(this);
+        // On Android 15+ the edge-to-edge window includes the system bars.
+        // Apply insets once around both the WebView and the native fallback.
+        if (Build.VERSION.SDK_INT >= 35) {
+            root.setBackgroundColor(getColor(R.color.brand_bg));
+            root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                    android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                            | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                    v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                    return WindowInsets.CONSUMED;
+                }
+            });
+        }
         root.addView(web, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         root.addView(offlineView, new FrameLayout.LayoutParams(
@@ -689,6 +702,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     final String name = o.optString("versionName", "");
+                    final String notes = o.optString("notes", "").trim();
                     // 服务器会给**确定那个文件**的路径（形如 /dl/radar-1.5.apk）。
                     // 老服务器没有这个字段时是空串 → 下载时回落到 /app 别名。
                     final String path = o.optString("url", "");
@@ -722,7 +736,7 @@ public class MainActivity extends Activity {
                                 toastUi(getString(R.string.update_auto_started, shown));
                                 startDownload(code, shown, path, true);
                             } else {
-                                promptUpdate(code, shown, path);
+                                promptUpdate(code, shown, path, notes);
                             }
                         }
                     });
@@ -764,7 +778,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void promptUpdate(final int code, final String shown, final String path) {
+    private void promptUpdate(final int code, final String shown, final String path, String notes) {
         // ⚠️ 必须同时查 isFinishing() 和 **isDestroyed()**：
         //    查更新的线程可能在 Activity 已经销毁之后才回到主线程，
         //    这时 show() 会抛 BadTokenException 直接崩掉。
@@ -773,10 +787,14 @@ public class MainActivity extends Activity {
         if (isFinishing() || isDestroyed()) {
             return;
         }
-        AlertDialog dlg = new AlertDialog.Builder(this)
+        if (updateDialog != null && updateDialog.isShowing()) return;
+        String message = getString(R.string.update_msg, shown, AppConfig.VERSION_NAME);
+        if (!notes.isEmpty()) message += "\n\n" + notes;
+        message += "\n\n" + getString(R.string.install_tip);
+        AlertDialog dlg = new AlertDialog.Builder(this, R.style.RadarDialog)
                 .setIcon(R.mipmap.ic_launcher)
                 .setTitle(R.string.update_title)
-                .setMessage(getString(R.string.update_msg, shown, AppConfig.VERSION_NAME))
+                .setMessage(message)
                 .setPositiveButton(R.string.update_now, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int w) {
@@ -912,6 +930,8 @@ public class MainActivity extends Activity {
         box.setPadding(pad, pad, pad, pad);
 
         dlMsg = new TextView(this);
+        dlMsg.setTextColor(getColor(R.color.brand_text));
+        dlMsg.setTextSize(16f);
         dlMsg.setText(getString(R.string.update_downloading, shown));
 
         dlBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -927,7 +947,7 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(14);
         box.addView(dlBar, lp);
 
-        AlertDialog d = new AlertDialog.Builder(this)
+        AlertDialog d = new AlertDialog.Builder(this, R.style.RadarDialog)
                 .setIcon(R.mipmap.ic_launcher)
                 .setTitle(R.string.update_dl_title)
                 .setView(box)
@@ -1242,16 +1262,23 @@ public class MainActivity extends Activity {
         offlineView.setBackgroundColor(getResources().getColor(R.color.brand_bg));
         offlineView.setVisibility(View.GONE);
 
+        android.widget.ImageView mark = new android.widget.ImageView(this);
+        mark.setImageResource(R.mipmap.ic_launcher);
+        offlineView.addView(mark, new LinearLayout.LayoutParams(dp(68), dp(68)));
         offlineMsg = new TextView(this);
         offlineMsg.setText(R.string.offline_hint);
         offlineMsg.setTextColor(getResources().getColor(R.color.brand_text));
-        offlineMsg.setTextSize(15f);
+        offlineMsg.setTextSize(17f);
         offlineMsg.setGravity(Gravity.CENTER);
         int pad = dp(28);
-        offlineMsg.setPadding(pad, 0, pad, dp(18));
+        offlineMsg.setPadding(pad, dp(18), pad, dp(24));
 
         Button retry = new Button(this);
         retry.setText(R.string.retry);
+        retry.setBackgroundResource(R.drawable.primary_action);
+        retry.setTextColor(getColor(R.color.lime));
+        retry.setMinHeight(dp(48));
+        retry.setPadding(dp(32), 0, dp(32), 0);
         retry.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1267,9 +1294,8 @@ public class MainActivity extends Activity {
     }
 
     private void showOffline(String why) {
-        if (why != null && why.length() > 0) {
-            offlineMsg.setText(getString(R.string.offline_hint) + "\n\n" + why);
-        }
+        offlineMsg.setText(getString(R.string.auth_failed).equals(why)
+                ? R.string.auth_failed : R.string.offline_hint);
         offlineView.setVisibility(View.VISIBLE);
     }
 

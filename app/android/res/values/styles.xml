@@ -7,8 +7,17 @@
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/brand_bg</item>
-        <item name="android:statusBarColor">@color/brand</item>
+        <item name="android:statusBarColor">@color/brand_bg</item>
         <item name="android:navigationBarColor">@color/brand_bg</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
+        <item name="android:colorAccent">@color/brand</item>
+    </style>
+    <style name="RadarDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/update_surface</item>
+        <item name="android:colorBackground">@color/surface</item>
+        <item name="android:textColorPrimary">@color/brand_text</item>
+        <item name="android:textColorSecondary">@color/brand_text</item>
         <item name="android:colorAccent">@color/brand</item>
     </style>
 </resources>
