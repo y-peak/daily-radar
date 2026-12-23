@@ -679,19 +679,28 @@
     var envEl = document.getElementById("set-env");
     if (!envEl) return;                        // 不是设置页，直接退
     var native = window.RadarNative;
+    function openSettingsSection() {
+      var section = document.getElementById(location.hash.slice(1));
+      if (section && section.classList.contains("setting-fold")) {
+        section.open = true;
+        section.scrollIntoView({block:"start"});
+      }
+    }
     var nativeBox = document.getElementById("set-native");
     var webBox = document.getElementById("set-web-only");
 
     if (!native) {
-      envEl.textContent = "浏览器 · 页面内容随联网刷新";
+      envEl.textContent = "浏览器 · 联网刷新即可更新";
       envEl.classList.add("is-warn");
       if (webBox) webBox.hidden = false;
       return;
     }
 
-    envEl.textContent = "安卓 App · 联网刷新页面";
+    envEl.textContent = "安卓客户端";
     envEl.classList.remove("is-warn");
     if (nativeBox) nativeBox.hidden = false;
+    window.addEventListener("hashchange", openSettingsSection);
+    requestAnimationFrame(openSettingsSection);
 
     var sw = document.getElementById("auto-update");
     var curEl = document.getElementById("set-cur");
@@ -851,8 +860,9 @@
         if (remExactBtn) remExactBtn.hidden = true;
         if (remBoot) remBoot.hidden = true;
         if (remMsg) {
-          remMsg.textContent = "这台 App 还是旧版本，没有到期提醒能力。"
-                             + "更新到新版之后这里就能用了。";
+          remMsg.textContent = typeof native.reminderInfo === "function"
+            ? "暂时无法读取提醒设置，请重新打开页面。"
+            : "这台 App 还是旧版本，没有到期提醒能力。更新后即可使用。";
         }
         return;
       }
@@ -966,8 +976,9 @@
         if (briefPerm) briefPerm.hidden = true;
         if (briefExactBtn) briefExactBtn.hidden = true;
         if (briefMsg) {
-          briefMsg.textContent = "这台 App 还是旧版本，没有每日简报能力。"
-                               + "更新到新版之后这里就能用了。";
+          briefMsg.textContent = typeof native.briefInfo === "function"
+            ? "暂时无法读取简报设置，请重新打开页面。"
+            : "这台 App 还是旧版本，没有每日简报能力。更新后即可使用。";
         }
         return;
       }
@@ -2222,7 +2233,7 @@
       if (label) {
         label.textContent = done
           ? ("已读 " + done + " / " + total + " 章 · " + pct + "%")
-          : "未开始";
+          : (b && b.last ? "阅读中" : "未开始");
       }
     }
 
@@ -2250,7 +2261,8 @@
     if (elP) {
       if (best.pos && best.pos.p > 1) {
         elP.textContent = (best.pos.label ? best.pos.label + " · " : "")
-          + "读到 " + Math.round(best.pos.p) + "%";
+          + "本章已读 " + Math.round(best.pos.p) + "%";
+        elP.style.setProperty("--read", Math.min(100, Math.max(0, best.pos.p)) + "%");
         elP.hidden = false;
       } else {
         elP.hidden = true;

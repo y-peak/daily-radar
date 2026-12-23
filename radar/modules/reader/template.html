@@ -15,12 +15,14 @@
 {% set totals = data.get('totals', {}) %}
 
 {# ---- 继续阅读：跨书取最近读的那一章。默认隐藏，有记录才由 JS 显示 ---- #}
+<div id="shelf-title"></div>
 <div class="resume" id="resume" hidden>
   <a class="resume-link" id="resume-link" href="#">
-    <span class="resume-k">继续阅读</span>
+
     <span class="resume-t">
-      <strong id="resume-chapter">—</strong>
+      <span class="resume-k">继续阅读</span>
       <i id="resume-book">—</i>
+      <strong id="resume-chapter">—</strong>
       {# 精确到"读到百分之几" —— 只有"上次读的那一章"还是得自己翻回去找 #}
       <span class="resume-pos" id="resume-pos" hidden></span>
     </span>
@@ -29,12 +31,9 @@
 </div>
 
 <section id="growth-shelf" aria-label="我的书房"></section>
-<details class="lib-box"><summary>从 Mac 导入电子书</summary>
-<p>将允许个人同步的 EPUB、文字版 PDF、UTF-8 TXT 或 Markdown 放入外接盘的 <b>01-Workspace/Books/导入</b>。单本最多 32 MB。</p>
-<p>Mac 登录并连接硬盘后，每半小时将提取的正文同步到私人站点。原件留在 Mac。暂不支持加密文件、扫描件和原版排版。</p></details>
-<section class="panel">
+<section class="panel owned" data-no-collapse>
   <div class="panel-head">
-    <h2>已加入书库</h2>
+    <h2>站内藏书</h2>
     <a href="/#pick/full" class="source">选择下载 →</a>
   </div>
   <div class="shelf">
@@ -44,7 +43,7 @@
        data-book="{{ b.slug }}"
        data-book-title="{{ b.title }}"
        data-chapters="{{ b.count }}">
-      <span class="spine" aria-hidden="true">{{ (b.title if b.repo else b.subtitle) if b.plain else "AI" }}</span>
+      <span data-jacket></span>
       <div class="bk-main">
         <h3 class="bk-title">{{ b.title }}</h3>
         <p class="bk-sub">{{ b.author if b.plain else b.subtitle }}</p>
@@ -79,4 +78,8 @@
   {% endif %}
 </section>
 
+<details class="lib-box"><summary>从 Mac 导入电子书</summary>
+<p>将允许个人同步的 EPUB、文字版 PDF、UTF-8 TXT 或 Markdown 放入外接盘的 <b>01-Workspace/Books/导入</b>。单本最多 32 MB。</p>
+<p>Mac 登录并连接硬盘后，每半小时将提取的正文同步到私人站点。原件留在 Mac。暂不支持加密文件、扫描件和原版排版。</p></details>
+<p class="shelf-caption">选书记录保存在本机，手动标为「读完」后计入本月。部分封面来自 Open Library，仅供识别书目。</p>
 {% endif %}

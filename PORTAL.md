@@ -89,3 +89,8 @@ Mac 的 com.ypeak.radar-deep 登录后和每 30 分钟使用采集任务的 Pyth
 在 Mac 双击 `tools/连接微信读书.command`，从打开的腾讯页面获取 API Key，在终端隐藏输入。首次验证并同步后，本机以 0600 保存到 `~/Library/Application Support/PeakRadar/weread.key`。断开用同一 Python 运行 `tools/weread_mac.py --disconnect`，并可到腾讯撤销密钥。断开保留匹配书名，删除同步快照。
 
 选书先尝试下载。若失败，点击「匹配微信读书」记录书名（最多额外 30 本）。Mac 书库任务每 30 分钟运行，需联网、外接盘挂载且书库同步正常。读取微信书架，按规范化书名唯一匹配非私密电子书。服务端 reader-private/weread.json 仅存目标书匹配结果、进度、官方链接与同步时间。刷新书房查看，仅有详情链接时无法直达阅读器。不会导出微信读书正文，也不会修改微信书架。
+
+### 书房与封面
+
+- 书房优先显示站内续读，进度条是本章位置，藏书行另计已读章节。点封面或标题展开导读、下载说明、状态和读书笔记。「想读」只收藏，「本周读它」沿用选书下载流程。提醒和简报在「我的 → 版本与更新」折叠显示，也可直达 /settings/#set-remind。
+- radar/static/jackets.js 保存已人工比对的 9 个参考版本 ISBN。封面小图在本机及服务器 radar/static/covers/，由登录站点提供，未提交图片到 Git。换环境部署时从原站私有目录同步这一目录，正文、下载和推荐均不依赖图片。来源为 Open Library，单本核查用 https://covers.openlibrary.org/b/isbn/{ISBN}-M.jpg?default=false 。未匹配、图片不可用或私人导入时采用站内排版封面。书名、书架和导入记录不会因显示封面发往外部服务。

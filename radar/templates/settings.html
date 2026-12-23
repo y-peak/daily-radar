@@ -31,7 +31,7 @@
     <div class="set-row">
       <label class="set-label" for="auto-update">
         <span class="set-name">自动下载新版</span>
-        <span class="set-desc">打开 App 时检查。安装前需你确认，无法绕过系统提示。</span>
+        <span class="set-desc">自动下载后仍需你确认，无法绕过系统安装提示。</span>
       </label>
       <span class="set-switch">
         <input type="checkbox" id="auto-update" role="switch">
@@ -47,8 +47,9 @@
     </div>
   </section>
 
-  <section data-no-collapse class="panel" id="set-remind">
-    <h2>规划提醒</h2>
+  <section class="panel fold-wrap" data-no-collapse>
+    <details class="setting-fold" id="set-remind">
+    <summary>规划提醒</summary>
     <div class="set-kv"><span>下一次</span><span id="rem-next">—</span></div>
     <div class="set-kv"><span>通知权限</span><span id="rem-notify">—</span></div>
     <div class="set-kv"><span>准点提醒</span><span id="rem-exact">—</span></div>
@@ -59,10 +60,12 @@
       <button type="button" class="set-btn" id="rem-boot" hidden>去设置自启动</button>
     </div>
     <p class="set-note" id="rem-msg"></p>
+    </details>
   </section>
 
-  <section data-no-collapse class="panel" id="set-brief">
-    <h2>每日简报</h2>
+  <section class="panel fold-wrap" data-no-collapse>
+    <details class="setting-fold" id="set-brief">
+    <summary>每日简报</summary>
     {# ⚠️ 这三行是 app.js 按**原生给的事实**画出来的（时段名、开关、时刻、
        下一次什么时候响），服务端不注入任何值 —— 理由和整页一样：
        时刻存在手机上（见 BriefAlarm），服务端不知道你几点要提醒。
@@ -74,6 +77,7 @@
       <button type="button" class="set-btn" id="brief-exact" hidden>开启准点提醒</button>
     </div>
     <p class="set-note" id="brief-msg"></p>
+    </details>
   </section>
 
 </div>

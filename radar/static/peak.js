@@ -140,9 +140,13 @@ function book(){
  const last=Object.entries(read('radar.reading.v1')).filter(([,b])=>b.last).sort((a,b)=>b[1].at-a[1].at)[0];
  if(!last)return '';
  const [slug,b]=last;
- return '<a class="sheet inset bookbit" href="/reader/'+encodeURIComponent(slug)+'/'+encodeURIComponent(b.last)+'.html"><span class="spine">读</span><div class="grow"><small>继续阅读 · '+esc(b.title)+'</small><h3>'+esc(b.lastTitle||b.last)+'</h3></div>→</a>'
+ const point=b.pos?.[b.last]?.p;
+ const pct=Number.isFinite(point)?' · 本章 '+Math.max(0,Math.min(100,Math.round(point)))+'%':'';
+ return '<a class="bookbit home-book" href="/reader/'+encodeURIComponent(slug)+'/'+encodeURIComponent(b.last)+'.html">'+
+   peakCover(b.title,slug.startsWith('local-'))+'<span class="grow"><small>继续阅读'+pct+'</small><strong>'+esc(b.title)+'</strong>'+
+   esc(b.lastTitle||b.last)+'</span>→</a>';
 }
-function chips(k,arr,current){return '<div class="chipsx">'+arr.map(([v,l])=>'<button aria-pressed="'+(current===v)+'" class="'+(current===v?'on':'')+'" data-'+k+'="'+v+'">'+l+'</button>').join('')+'</div>'}
+function chips(k,arr,current){return '<div class="chipsx filter-'+k+'">'+arr.map(([v,l])=>'<button aria-pressed="'+(current===v)+'" class="'+(current===v?'on':'')+'" data-'+k+'="'+v+'">'+l+'</button>').join('')+'</div>'}
 // 按当前周榜顺序各取一个相关工具，保留真实来源，并避免同仓占满推荐。
 function picks(){
  const repos=new Set(), result=[];
@@ -167,7 +171,7 @@ function list(){
    return (!group||a.group===group)&&[r.name,r.tag,r.repo,r.desc,summary(r),a.group,a.example,a.needs]
      .join(' ').toLowerCase().includes(q.toLowerCase());
  });
- $('#list').innerHTML='<small>共 '+matched.length+' 项　·　'+(offline?'本机缓存 ':'')+esc(stamp||'待同步')+'</small>'+
+ $('#list').innerHTML='<small class="rank-count">共 '+matched.length+' 项　·　'+(offline?'本机缓存 ':'')+esc(stamp||'待同步')+'</small>'+
     (matched.length?'<div class="sheet">'+matched.map(({r,i})=>row(r,i)).join('')+'</div>':
     '<div class="sheet emptyx">'+(all.length?'没有匹配的条目，请换个关键词或用途。':'暂无数据，请稍后刷新。')+'</div>');
 }
@@ -179,9 +183,10 @@ function discover(){
    '可研究和使用的开源项目。按 GitHub Trending 综合及分类样本的期间增星排序。';
  app.innerHTML='<div class="lineup"><h1>发现</h1><a class="source" href="/news/">新闻资讯 →</a></div>'+
    chips('type',[['github','项目'],['skills','Skills'],['mcp','MCP'],['picks','精选']],tab)+
-   (mcp||tab==='picks'?'':chips('period',[['weekly','本周'],['monthly',sk?'近四周':'本月'],['daily',sk?'24 小时':'今日']],span))+
+   '<div class="period-row">'+(mcp||tab==='picks'?'':chips('period',[['weekly','本周'],['monthly',sk?'近四周':'本月'],['daily',sk?'24 小时':'今日']],span))+
+   (tab==='github'?'<a class="source" href="/github_trending/">每日深读 →</a>':'')+'</div>'+
    '<div class="tool-search"><input type="search" id="find" aria-label="搜索功能" placeholder="搜功能、场景或名称"><select id="tool-group" aria-label="筛选用途"></select></div>'+
-   '<p>'+intro+'</p>'+(tab==='github'?'<a class="source" href="/github_trending/">GitHub 每日深读 →</a>':'')+
+   '<details class="rank-source"><summary>榜单说明</summary><p>'+intro+'</p></details>'+
    '<div id="list" class="stack"></div>';
  $('#find').value=q;
  $('#find').oninput=e=>{q=e.target.value.trim();list()};

@@ -61,3 +61,6 @@ radar-download-qr.png
 .tunnel-url
 cf-tunnel.log
 
+
+# Private book thumbnail cache (see PORTAL.md)
+radar/static/covers/
