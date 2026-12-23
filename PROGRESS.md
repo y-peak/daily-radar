@@ -77,3 +77,9 @@
 - radar/static/reading-plan.js 本机排序，growth.js 保存反馈和本周列表。radar/advisor.py 与 radar/library.py 提供可选 DeepSeek 细选，约束在公开候选中，共用陪读限额。没有自动搜集新出版书籍。操作说明见 PORTAL.md。
 - tools/test_reading_plan.cjs、22 项 Python 单测、1109 项冒烟检查通过。Chrome 360px/320px 验证浅深色、刷新、换批、收藏、AI 响应转义、反馈、既有按需下载与书架流程。服务端副本构建 568 页，公开书目实测 DeepSeek 返回三组结果。线上 HTTPS 校验鉴权、四份静态资源、选书接口和 Android 1.8 信息。备份 /root/radar-releases/20261223-plan-ejON/backup。
 - 本次仅更改 App 共用网页与后端，无新 APK，未推送 Git。待观察实际阅读反馈、周日 Mac 提醒与安卓实机体验，微信读书真实账号授权仍待用户操作。
+
+## 2026-12-23 Mac 归档技能清单和按需使用
+
+- github-weekly 的 publish_mac.py 在既有登录任务归档后调用 skill_catalog.py。Mac 外接盘 01-Workspace/OpenSource/Trending/技能清单.md 是摘要，.skill-catalog.json 为可检索索引。按仓库和正文去重，核对归档版本，按本机规则初筛。12 月 23 日 17:10 快照配合本地 48 仓，得到 6740 项，5040 已初分，1700 待细分，另有 56 条榜单线索未匹配。无额外云端调用。
+- 自有技能仓库的 peak-radar 可查清单，peak-github 用已登录的 gh 核对仓库和构建，peak-interview 可按要求逐问小说或产品选择。新 Codex 进程验证发现三个入口，实测区分 Peak Remote 的个人 Fork 及上游。HyperFrames 保留候选。未将外部技能接入 DSH 或安卓。
+- 离线测试 8 项在系统与定时任务使用的 Python 均通过。用实际归档跑过本地步骤和重建，模拟发布验证只上传原有载荷。下次自然采集后查看 PeakRadar.log 中 Local skills indexed。未发布网页、APK，未推送 Git。详见 github-weekly/README.md。
