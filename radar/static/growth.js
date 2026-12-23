@@ -64,6 +64,18 @@
     exercise = picked?.task || prompts[ctx.seed % prompts.length][2];
   }
   const busy=new Set();
+  function weRead(b,failed) {
+    const sync=window.peakWeRead;
+    if(!sync?.titles.includes(b.title))return failed?action('match','匹配微信读书',b):'';
+    const item=sync.items?.[b.title];
+    const at=sync.at?' · '+new Date(sync.at*1000).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+    const label=sync.error||(!sync.at?'未连接，请在 Mac 运行「连接微信读书」':
+      !item?'等待 Mac 下次同步':item.message||(Number.isInteger(item.progress)?'已读 '+item.progress+'%':'已匹配，暂无进度'));
+    const url=item?.reader||item?.detail||'';
+    const link=/^https:\/\/([a-z0-9-]+\.)*weread\.qq\.com\//.test(url)?
+      '<a class="source" rel="noreferrer" href="'+esc(url)+'">'+(item.reader?'打开阅读':'查看详情')+' ↗</a>':'';
+    return '<div style="flex-basis:100%"><small>微信读书 · '+esc(label+at)+'</small> '+link+'</div>';
+  }
   function source(b) {
     const info=selections();
     const external=info.external?.[b.title];
@@ -73,10 +85,10 @@
     const pending=slug&&info.chosen.includes(slug)&&!ready;
     const msg=busy.has(b.title)?'正在查找并下载…':info.errors?.[slug]||
       (pending?'已提交，等待 Mac 联网处理。打开书房可查看结果。':
-      !ready&&external?.error?'微信读书在读 · 未下载。'+(last.message||external.error):
+      !ready&&external?.error?'本站未下载。'+(last.message||external.error):
       ready&&external?.slug&&!last.available?'已找到你导入的版本，可直接阅读。':last.message||'');
     const open=ready?'<a class="source" href="/reader/'+esc(slug)+'/">读全文 →</a>':'';
-    const other=!ready&&!pending&&!b.slug?'<a class="source" rel="noreferrer" href="https://weread.qq.com/web/search/books?keyword='+encodeURIComponent(b.title)+'">微信读书搜书 ↗</a>':'';
+    const other=!ready&&!pending?weRead(b,!!msg&&!busy.has(b.title)):'';
     return '<div class="book-fetch" data-fetch="'+esc(b.title)+'">'+
       (msg?'<p role="status">'+esc(msg)+'</p>':'')+'<div class="actions">'+open+
       (busy.has(b.title)||ready&&!last.retry?'':action('download',pending?'查看进度':msg?'重试下载':'尝试下载 ↓',b))+other+'</div></div>';
@@ -222,6 +234,11 @@
     if (!btn) return;
     const op = btn.dataset.growth, b = find(btn.dataset.title);
     refresh();
+    if (op==='match') {
+      btn.disabled=true;
+      window.peakMatch(b.title).catch(err=>{btn.disabled=false;btn.textContent=err.message||'匹配失败，重试';});
+      return;
+    }
     if (op==='download') { btn.disabled=true;btn.textContent='正在查找…';obtain(b);return; }
     if (op==='batch') { batch++; redraw(); scrollTo(0,0); return; }
     if (!update(data=>{
@@ -251,6 +268,12 @@
       status(data,b,'在读');
       if(data.downloads)delete data.downloads[b.title];
     }));
+    if(!shelf&&(!location.hash||location.hash==='#today')){
+      for(const n of root.querySelectorAll('[data-fetch]')){
+        const b=find(n.dataset.fetch);
+        if(b)n.outerHTML=source(b);
+      }
+    }
     if(!root.querySelector('textarea:focus')&&(shelf||location.hash==='#choose'||location.hash.startsWith('#pick/')))redraw();
   });
   window.peakGrowth = {home, choose, practice, period};

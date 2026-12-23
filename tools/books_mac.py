@@ -289,6 +289,9 @@ def main():
         chosen=[slug for slug in chosen if slug not in pending]
         if args.sync:
             sync(cache,env,chosen)
+            import weread_mac
+            if weread_mac.KEY.exists():
+                weread_mac.sync(client(env))
 
 
 if __name__=='__main__':

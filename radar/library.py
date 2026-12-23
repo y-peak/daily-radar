@@ -54,6 +54,12 @@ def find_book(cfg,title):
 
 
 
+def followed(folder):
+    from radar.core.store import read_json
+    return list(dict.fromkeys(read_json(folder/'reading-now.json',[]) +
+                              read_json(folder/'weread-follow.json',[])))
+
+
 def requested(folder):
     return sorted(slug for slug in ON_DEMAND if (folder/(slug+'.requested')).is_file())
 
@@ -80,6 +86,24 @@ def register(app,cfg,token):
             abort(400)
         return jsonify(find_book(cfg,title))
 
+    @app.post('/api/reading-weread')
+    def follow():
+        guard()
+        from radar.core.store import read_json
+        body=request.get_json()
+        title=body.get('title') if isinstance(body,dict) else None
+        if not isinstance(title,str) or not normalize(title) or len(title)>90:
+            abort(400)
+        path=folder/'weread-follow.json'
+        with (folder/'state.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            titles=read_json(path,[])
+            if title not in followed(folder):
+                if len(titles)>=30:
+                    return jsonify(error='已达到 30 本匹配上限'),409
+                store(path,titles+[title])
+        return jsonify(ok=True)
+
     @app.route('/api/reading-picks',methods=['GET','POST'])
     def picks():
         guard()
@@ -96,6 +120,9 @@ def register(app,cfg,token):
         external=read_json(folder/'reading-now.json',[])
         if external:
             info['external']={title:find_book(cfg,title) for title in external}
+        titles=followed(folder)
+        if titles:
+            info['weread']=dict(read_json(folder/'weread.json',{}),titles=titles)
         errors={slug:read_json(folder/(slug+'.failed'),None) for slug in chosen if slug not in info['ready']}
         if any(errors.values()):
             info['errors']={k:v for k,v in errors.items() if v}
@@ -193,6 +220,8 @@ if __name__=='__main__':
     cfg=load()
     if sys.argv[1]=='picks':
         print(json.dumps(requested(cfg.data_dir/'reader-private')))
+    elif sys.argv[1]=='weread':
+        print(json.dumps(followed(cfg.data_dir/'reader-private')))
     elif sys.argv[1]=='notes':
         print(json.dumps({p.stem:json.loads(p.read_text()) for p in
                           (cfg.data_dir/'reader-private').glob('*.json') if SLUG.fullmatch(p.stem)}))

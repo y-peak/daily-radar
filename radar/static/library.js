@@ -33,11 +33,18 @@ function showChosen(info){
   card.hidden=!info.ready.includes(card.dataset.book);
  }
 }
+window.peakMatch=async title=>{
+ await api('-weread',{title});
+ remember(await api('-picks'));
+};
 function remember(info){
+ const changed=JSON.stringify(window.peakWeRead)!==JSON.stringify(info.weread);
+ window.peakWeRead=info.weread;
+ delete info.weread;
  const prior=window.peakSelections();
  put(selections,info);
  showChosen(info);
- if(JSON.stringify(prior)!==JSON.stringify(info))window.dispatchEvent(new Event('books-changed'));
+ if(changed||JSON.stringify(prior)!==JSON.stringify(info))window.dispatchEvent(new Event('books-changed'));
 }
 if(!slug){
  showChosen(window.peakSelections());
