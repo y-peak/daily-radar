@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from urllib.parse import quote
 
 WEN = 'zhpelo/wenshuoge'
 DAI = 'garychowcmu/daizhigev20'
@@ -23,9 +24,24 @@ def api(repo, endpoint):
     ],timeout=145))
 
 
-def blob(repo, key, size):
+def blob(repo, key, size, path=None):
     if repo not in (WEN,DAI) or not ID.fullmatch(key) or not 0 < size <= MAX:
         raise ValueError('目录记录无效')
+    # Read the path from the Mac catalog only. HEAD can change, so accept
+    # the bytes only if they match the selected Git object, otherwise try by ID.
+    if path:
+        if path.startswith('/') or '..' in path.split('/') or not path.endswith(('.epub','.txt')):
+            raise ValueError('文件路径不符合目录要求')
+        url='https://raw.githubusercontent.com/'+repo+'/HEAD/'+quote(path)
+        try:
+            raw=subprocess.check_output([
+                '/usr/bin/curl','-qfsS','--proto','=https','--max-time','45',
+                '--max-filesize',str(size),url
+            ],timeout=50)
+            verify(raw,key,size)
+            return raw
+        except (subprocess.SubprocessError,ValueError):
+            pass
     raw=base64.b64decode(api(repo,'git/blobs/'+key)['content'])
     verify(raw,key,size)
     return raw
@@ -105,7 +121,7 @@ def acquire(root, key, row, extractor, atomic):
     dest=archive/(title+'-'+key[:12]+ext)
     if dest.is_symlink():
         raise ValueError('文件不可用')
-    raw=dest.read_bytes() if dest.exists() else blob(row['repo'],key,row['size'])
+    raw=dest.read_bytes() if dest.exists() else blob(row['repo'],key,row['size'],row['path'])
     verify(raw,key,row['size'])
     with tempfile.TemporaryDirectory(dir=root) as work:
         path=Path(work)/('book'+ext)

@@ -1,4 +1,6 @@
+import base64
 import hashlib
+import subprocess
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -54,10 +56,32 @@ class SourceTest(unittest.TestCase):
         finish_order(cfg,dict(id=self.key,slug=slug))
         self.assertEqual(self.c.post(order,json={'id':self.key},headers=self.headers).json[self.key]['slug'],slug)
 
+    def test_raw_download_and_pinned_fallback(self):
+        raw=b'book'
+        key=hashlib.sha1(b'blob 4\0'+raw).hexdigest()
+        args=(book_sources.WEN,key,4,'books/书 #1.epub')
+        with patch.object(book_sources,'api') as api, patch.object(
+                book_sources.subprocess,'check_output',return_value=raw) as fetch:
+            self.assertEqual(book_sources.blob(*args),raw)
+            api.assert_not_called()
+            self.assertIn('/HEAD/books/%E4%B9%A6%20%231.epub',fetch.call_args.args[0][-1])
+            api.return_value={'content':base64.b64encode(raw)}
+            fetch.return_value=b'fake'
+            self.assertEqual(book_sources.blob(*args),raw)
+            api.assert_called_once_with(book_sources.WEN,'git/blobs/'+key)
+            fetch.side_effect=subprocess.TimeoutExpired('curl',45)
+            api.return_value={'content':base64.b64encode(b'fake')}
+            with self.assertRaises(ValueError):
+                book_sources.blob(*args)
+            with self.assertRaises(ValueError):
+                book_sources.blob('example.org',*args[1:])
+            with self.assertRaises(ValueError):
+                book_sources.blob(*args[:3],'../book.txt')
+
     def test_only_selected_blob_and_dedup(self):
         content=('测试正文'*100).encode()
         key=hashlib.sha1(b'blob %d\0'%len(content)+content).hexdigest()
-        item=dict(self.row,repo=book_sources.DAI,size=len(content))
+        item=dict(self.row,repo=book_sources.DAI,size=len(content),path='子藏/庄子.txt')
         with patch.object(book_sources,'blob',return_value=b'x'*len(content)):
             with self.assertRaises(ValueError):
                 book_sources.acquire(self.root,key,item,Path(books_mac.__file__),books_mac.atomic)
