@@ -7,11 +7,6 @@ from unittest.mock import patch
 from radar import knowledge as kb
 
 
-class V:
-    def tobytes(self):
-        return b'0000'
-
-
 class BookIndex(TestCase):
     def setUp(self):
         tmp=TemporaryDirectory()
@@ -29,16 +24,14 @@ class BookIndex(TestCase):
         self.rebuild()
 
     def rebuild(self):
-        with patch.object(kb,'encode',side_effect=lambda texts:[V() for _ in texts]):
-            kb.rebuild(self.cfg)
+        kb.rebuild(self.cfg)
 
     def search(self,book='ai-agent',other=None):
-        with patch.object(kb,'encode',side_effect=ImportError):
-            return kb.retrieve(self.cfg,book,'ch01','stable_prefix','',other)
+        return kb.retrieve(self.cfg,book,'ch01','stable_prefix','',other)
 
     def test_no_leak_and_opt_in(self):
         hits,warnings=self.search()
-        self.assertTrue(warnings)
+        self.assertFalse(warnings)
         self.assertEqual({x['chapter'] for x in hits},{'ch01','ch02'})
         self.assertTrue(all(x['book']=='ai-agent' and x['anchor']==3 and '笔记' not in x['text'] for x in hits))
         self.assertEqual({x['book'] for x in self.search(other='ai-infra')[0]},{'ai-agent','ai-infra'})
@@ -57,7 +50,7 @@ class BookIndex(TestCase):
             self.search()
 
     def test_reuse_unchanged_index(self):
-        with patch.object(kb,'encode',side_effect=AssertionError):
+        with patch.object(kb,'chunks',side_effect=AssertionError):
             kb.rebuild(self.cfg)
 
     def test_flash_search(self):
@@ -65,9 +58,10 @@ class BookIndex(TestCase):
         model=Mock(timeout=30)
         model._post.return_value={'choices':[{'message':{
             'content':'{"keywords":"stable_prefix","chapters":[1,99,-1,1]}'}}]}
-        with patch.object(kb,'encode') as encode:
+        with patch.object(kb,'query_mac',return_value={}) as query:
             hits,warnings=kb.retrieve(self.cfg,'ai-agent','ch01','哪个保持不动','',model=model)
-            encode.assert_not_called()
+            query.assert_called_once()
+            self.assertEqual(list(query.call_args.args[1]),['ai-agent'])
         self.assertFalse(warnings)
         self.assertEqual(hits[0]['chapter'],'ch02')
         self.assertEqual({x['book'] for x in hits},{'ai-agent'})
@@ -80,10 +74,50 @@ class BookIndex(TestCase):
         for failure in [TimeoutError,KeyError]:
             model=Mock(timeout=30)
             model._post.side_effect=failure
-            with patch.object(kb,'encode',side_effect=ImportError) as encode:
+            with patch.object(kb,'query_mac',return_value={}) as query:
                 hits,warnings=kb.retrieve(self.cfg,'ai-agent','ch01','stable_prefix','','ai-infra',model)
-                encode.assert_called_once()
+                query.assert_called_once()
             self.assertIn('Flash',warnings[0])
             self.assertEqual({x['book'] for x in hits},{'ai-agent','ai-infra'})
             self.assertEqual(model.timeout,30)
             model._post.assert_called_once()
+
+    def test_only_matching_editions_can_supply_hints(self):
+        import json
+        folder=self.cfg.data_dir/'reader-hints'
+        folder.mkdir()
+        path=folder/'ai-agent.json'
+        path.write_text(json.dumps(dict(signature='v1',cards=dict(ch01=dict(hint='词条')))))
+        self.assertEqual(kb.chapter_hints(self.cfg.data_dir,'ai-agent','v2'),{})
+        self.assertEqual(kb.chapter_hints(self.cfg.data_dir,'ai-agent','v1'),{'ch01':'词条'})
+        path.write_text('{')
+        self.assertEqual(kb.chapter_hints(self.cfg.data_dir,'ai-agent','v1'),{})
+
+    def test_vector_only_match_and_offline(self):
+        with patch.object(kb,'query_mac',return_value={'ai-agent':{4:.89}}):
+            hits,_=kb.retrieve(self.cfg,'ai-agent','ch01','unseen_phrase','')
+            self.assertEqual([h['chapter'] for h in hits],['ch02'])
+        with patch.object(kb,'query_mac',return_value={}):
+            hits,_=self.search()
+            self.assertTrue(hits)
+
+    def test_migrate_legacy_database(self):
+        import sqlite3
+        from contextlib import closing
+        path=self.cfg.data_dir/'reader-index/ai-agent.db'
+        with closing(sqlite3.connect(path)) as db:
+            db.execute('PRAGMA user_version=0')
+            db.execute('ALTER TABLE passage ADD COLUMN vec')
+        self.rebuild()
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],2)
+            self.assertNotIn('vec',[r[1] for r in db.execute('PRAGMA table_info(passage)')])
+
+    def test_keep_primary_citation(self):
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(self.cfg.data_dir/'reader-index/ai-agent.db')) as db:
+            first=kb._rank(db,'stable_prefix','','ch01',{},'stable_prefix')[0]
+            boosted=kb._rank(db,'stable_prefix','','ch01',{4:.95},'stable_prefix')
+            self.assertEqual(first,boosted[0])
+            self.assertEqual(boosted[1][0],'ch02')

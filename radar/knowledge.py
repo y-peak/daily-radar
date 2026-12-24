@@ -1,21 +1,19 @@
 """Private, per-edition reading indexes. No chat, notes or personal memory inputs."""
 from collections import Counter
 from contextlib import closing, ExitStack
-from functools import lru_cache
+from radar.book_bridge import query as query_mac
 from pathlib import Path
 import hashlib
 import html
 import json
-import os
 import re
 import sqlite3
-import sys
 import tempfile
 
-HOME = Path(os.environ.get('RADAR_EMBED_HOME', '/root/radar-embedding'))
 BOOK = re.compile(r'ai-(?:agent|infra)|pg-[0-9]{5}|local-[0-9a-f]{20}')
 CHAPTER = re.compile(r'[a-zA-Z0-9_-]{1,96}')
 BLOCK = re.compile(r'<(p|pre|li|tr|h[1-6]|figcaption|dt|dd)(?=[ >])')
+# Stable edition salt shared with existing Mac exports. Storage schema uses user_version.
 SCHEMA = b'kb1-bge-small-zh-v1.5-int8'
 
 
@@ -76,32 +74,6 @@ def chunks(body, chapter_title):
         yield start, section, buf
 
 
-@lru_cache(maxsize=1)
-def encoder():
-    # Isolated wheels, weights and tokenizer are outside the public directory.
-    sys.path.append(str(HOME/'deps'))
-    import numpy as np
-    import onnxruntime as ort
-    from tokenizers import Tokenizer
-    tokenizer = Tokenizer.from_file(str(HOME/'tokenizer.json'))
-    tokenizer.enable_truncation(max_length=512)
-    tokenizer.enable_padding()
-    opts = ort.SessionOptions()
-    opts.intra_op_num_threads = opts.inter_op_num_threads = 1
-    opts.add_session_config_entry('session.intra_op.allow_spinning', '0')
-    model = ort.InferenceSession(str(HOME/'model.onnx'), opts, providers=['CPUExecutionProvider'])
-    return np, tokenizer, model
-
-
-def encode(texts):
-    np, tokenizer, model = encoder()
-    batch = tokenizer.encode_batch(texts)
-    feeds = {key:np.asarray([getattr(item, attr) for item in batch], dtype=np.int64)
-             for key, attr in [('input_ids','ids'),('attention_mask','attention_mask'),('token_type_ids','type_ids')]}
-    vectors = model.run(None, feeds)[0][:,0,:]
-    return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-9)
-
-
 def chapters(folder):
     for path in sorted(folder.glob('*.html')):
         if path.stem == 'index' or not CHAPTER.fullmatch(path.stem):
@@ -130,32 +102,26 @@ def build(folder, dest):
     target = dest/(folder.name+'.db')
     if target.is_file():
         with closing(sqlite3.connect(target)) as old:
-            if old.execute('SELECT signature FROM edition').fetchone()[0] == signature:
+            if (old.execute('PRAGMA user_version').fetchone()[0]==2 and
+                    old.execute('SELECT signature FROM edition').fetchone()[0]==signature):
                 return
     rows = [(ch,title,*chunk) for _,ch,title,body in pages for chunk in chunks(body,title)]
     if not rows:
         raise ValueError('empty index')
-    vectors = [None]*len(rows)
-    order = sorted(range(len(rows)), key=lambda i:len(rows[i][-1]))
-    for offset in range(0,len(order),8):
-        ids = order[offset:offset+8]
-        data = [rows[j][3][:36]+'\n'+rows[j][4] for j in ids]
-        for j,v in zip(ids,encode(data)):
-            vectors[j] = v.tobytes()
     with tempfile.NamedTemporaryFile(dir=dest,delete=False) as tmp:
         path = Path(tmp.name)
     try:
         with closing(sqlite3.connect(path)) as db, db:
             db.executescript("""
+              PRAGMA user_version=2;
               CREATE TABLE edition(signature, title);
-              CREATE TABLE passage(ch, title, anchor, section, text, vec);
+              CREATE TABLE passage(ch, title, anchor, section, text);
               CREATE VIRTUAL TABLE words USING fts5(tokens);
               CREATE TABLE concept(term, ch, score);
               CREATE INDEX concepts ON concept(term);
             """)
             db.execute('INSERT INTO edition VALUES(?,?)',(signature,pages[0][0]))
-            db.executemany('INSERT INTO passage VALUES(?,?,?,?,?,?)',
-                           [(*row,v) for row,v in zip(rows,vectors)])
+            db.executemany('INSERT INTO passage VALUES(?,?,?,?,?)',rows)
             vocab = {}
             for ch,title,_,section,text in rows:
                 tokens = terms(title+' '+section+' '+text)
@@ -191,6 +157,17 @@ def rebuild(cfg):
         if failed:
             raise RuntimeError(f'indexing failed: {failed}')
 
+
+
+def chapter_hints(root,slug,signature):
+    try:
+        data=json.loads((root/'reader-hints'/(slug+'.json')).read_text())
+        if data['signature']==signature:
+            return {ch:item['hint'][:60] for ch,item in data['cards'].items()
+                    if isinstance(item.get('hint'),str)}
+    except (OSError,ValueError,KeyError,TypeError,AttributeError):
+        pass
+    return {}
 
 
 def _plan(model, outlines, question, context):
@@ -230,7 +207,7 @@ def _plan(model, outlines, question, context):
 
 
 
-def _rank(db, question, context, current, vector, keywords='', preferred=()):
+def _rank(db, question, context, current, scores, keywords='', preferred=()):
     # BM25 over CJK bigrams and intact identifiers. Keep the screen subordinate
     # to explicit terms, particularly when the reader asks about another chapter.
     from collections import defaultdict
@@ -250,27 +227,27 @@ def _rank(db, question, context, current, vector, keywords='', preferred=()):
         args = ','.join('?' for _ in words)
         related.update(r[0] for r in db.execute(
             f'SELECT ch FROM concept WHERE term IN ({args}) GROUP BY ch ORDER BY sum(score) DESC LIMIT 3', words))
-    scores = {}
-    if vector is not None:
-        np,_,_ = encoder()
-        pairs = db.execute('SELECT rowid,vec FROM passage').fetchall()
-        if pairs:
-            mat = np.frombuffer(b''.join(row[1] for row in pairs),dtype=np.float32).reshape(len(pairs),-1)
-            scores = dict(zip((row[0] for row in pairs),np.einsum('ij,j->i',mat,vector)))
     ranked = []
+    primary = None
     for rowid,ch in db.execute('SELECT rowid,ch FROM passage'):
         sem = float(scores.get(rowid,0))
-        if not lexical[rowid] and sem<0.48:
+        if not lexical[rowid] and sem<0.52:
             continue
-        score = lexical[rowid] + 2.4*sem + .06*(ch in related) + .05*(ch==current)
+        score = lexical[rowid] + .06*(ch in related) + .05*(ch==current)
         if ch in preferred:
             score += .65 if ch==preferred[0] else .27
-        ranked.append((score,rowid,ch))
+        if keywords and lexical[rowid] and (primary is None or (score,rowid)>primary):
+            primary=(score,rowid)
+        ranked.append((score+(0.45 if keywords else 1.65)*sem,rowid,ch))
     selected = []
     seen = set()
     counts = Counter()
-    for score,rowid,ch in sorted(ranked,reverse=True):
-        if counts[ch]>=2 or (selected and score<selected[0][0]*.58):
+    # Keep the best Flash + FTS citation; semantic evidence can reorder the rest.
+    ranked.sort(reverse=True)
+    if primary:
+        ranked.sort(key=lambda entry:entry[1]!=primary[1])
+    for score,rowid,ch in ranked:
+        if counts[ch]>=2 or (selected and score<(primary or selected[0])[0]*.58):
             continue
         anchor = db.execute('SELECT anchor FROM passage WHERE rowid=?',(rowid,)).fetchone()[0]
         if (ch,anchor) in seen:
@@ -296,6 +273,7 @@ def validate_scope(cfg, book, chapter, compare=None):
 def retrieve(cfg, book, chapter, question, context, compare=None, model=None):
     validate_scope(cfg,book,chapter,compare)
     warnings, sources, indexes, outlines = [], [], [], []
+    editions = {}
     with ExitStack() as stack:
         for slug in ([book,compare] if compare else [book]):
             folder = cfg.public_dir/'reader'/slug
@@ -314,31 +292,34 @@ def retrieve(cfg, book, chapter, question, context, compare=None, model=None):
                     start = next((i for i,(ch,_) in enumerate(titles) if ch==chapter),0)
                     start = min(max(0,start-60),len(titles)-120)
                     titles = titles[start:start+120]
-                outlines.extend((slug,ch,(name[:24]+' / ' if compare else '')+title) for ch,title in titles)
+                hints = chapter_hints(cfg.data_dir,slug,signature)
+                for ch,title in titles:
+                    prefix = name[:24]+' / ' if compare else ''
+                    outlines.append((slug,ch,prefix+title+' '+hints.get(ch,'')))
+                editions[slug]=signature
                 indexes.append((slug,name,db))
             except (sqlite3.Error,ValueError,OSError,TypeError):
                 warnings.append('书籍索引暂不可用')
 
+        if not indexes:
+            return [],warnings
+        from concurrent.futures import ThreadPoolExecutor
+        pool=stack.enter_context(ThreadPoolExecutor(max_workers=1))
+        future=pool.submit(query_mac,question,editions)
         words,chosen = '',{}
         if model and outlines:
             try:
                 words,chosen = _plan(model,outlines,question,context)
             except Exception:
                 warnings.append('Flash 未能生成搜索词，已改用本地检索')
-        vector = None
-        attempted = False
+        matches=future.result()
         for slug,name,db in indexes:
             current = chapter if slug==book else None
             try:
-                rows = _rank(db,question,context,current,None,words,chosen.get(slug,())) if words else []
-                if not rows:
-                    if not attempted:
-                        attempted = True
-                        try:
-                            vector = encode(['为这个句子生成表示以用于检索相关文章：'+question+'\n'+context[:140]])[0]
-                        except Exception:
-                            warnings.append('向量检索暂不可用，已尝试全文检索')
-                    rows = _rank(db,question,context,current,vector)
+                scores=matches.get(slug,{})
+                rows = _rank(db,question,context,current,scores,words,chosen.get(slug,()))
+                if not rows and words:
+                    rows = _rank(db,question,context,current,scores)
                 if not rows:
                     warnings.append('《'+name+'》未检索到相关段落')
                 for ch,title,anchor,section,text in rows[:3 if compare else 4]:

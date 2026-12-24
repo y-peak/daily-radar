@@ -110,6 +110,10 @@ Mac 的 com.ypeak.radar-deep 登录后和每 30 分钟使用采集任务的 Pyth
 
 章节页点边缘的书本气泡提问，默认只检索本书。回答下的「查阅原文」列出实际检索段落，模型在回答中用 [1] 这样的编号注明引用。点条目可跳到高亮的原文。长按选文可缩小问题范围。章节顶部「阅读设置与同步 → 陪读检索范围」可指定另一本书，换页恢复为仅本书。复盘会先填入可编辑的问题，发送后使用同一陪读额度。只有「存入笔记」才会把回答和检索出处写到本章笔记，笔记沿用原有可选同步。
 
-书库与聊天隔离。索引只读取已发布的章节正文，不读划线、笔记、个人记忆或用户提问。有可用索引时先用 deepseek-flash 将问题转成检索词并推荐章节。这一步附带每本书最多 120 个章节标题、摘录开头 360 字和最近问答末尾最多 450 字。用本地全文检索定位原文，模型异常、超时或无命中时回退到本地向量与全文混合检索。检索和回答分别产生 API 用量，合计占一次陪读额度。回答时将当前摘录、最近最多四轮的截断问答和少量相关段落发给 DeepSeek。关闭陪读或离开章节清空会话上下文。索引过期或缺失时会提示，避免引用旧版段落。回到书架后再进入章节可继续阅读。
+书库与聊天隔离。索引只读取已发布的章节正文，不读划线、笔记、个人记忆或用户提问。有可用索引时，deepseek-flash 根据问题、屏幕开头 360 字、近期问答末尾最多 450 字和每书最多 120 条章节标题与检索提示规划关键词。并行向 Mac 请求问题向量检索，仅传问题和所选书版本。全文首条保留，其他结果结合语义排序。Mac 离线或冷启动超过 1.5 秒时使用 Flash 和全文检索。规划失败仍可检索原文，最终生成回答需要 DeepSeek 可用。规划与回答分别计费，合计占一次陪读额度。仅将摘录、近期截断问答和少量段落交给回答模型。关闭陪读或离开章节清空会话。
 
-部署使用 Python 3.12、SQLite FTS5。把 onnxruntime 1.22.1、tokenizers 0.21.4、numpy 2.2.6 装入私有目录 RADAR_EMBED_HOME/deps，默认根目录为 /root/radar-embedding。根目录放 Xenova/bge-small-zh-v1.5 的 tokenizer.json 和 onnx/model_quantized.onnx（改名 model.onnx）。使用快照 75c43b069aac4d136ba6bc1122f995fedcfd2781，两个文件 SHA256 分别为 48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26 与 15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc。更换模型或分段算法须同步更新 knowledge.SCHEMA 并重建。先构建网页，再从项目目录运行 python -m radar.knowledge，或安装 deploy/radar-knowledge.service 和 .timer 并启用计时器。计时器每轮结束两分钟后检查新书，构建过程禁网，分书原子替换 data/reader-index/*.db。仅索引仍在架的书可检索，目录不对外发布。不会自动清除已下架书的索引，彻底移除某一版时也需删除对应的私有索引文件。
+服务器用 Python 3.12、SQLite FTS5，网页构建后运行 python -m radar.knowledge。deploy/radar-knowledge.service 和 .timer 每两分钟检查各书，独立原子更新 data/reader-index/*.db。书籍版次签名保留原盐值以兼容已有导出，数据库 user_version=2 仅存正文、锚点、词表及全文索引。服务器无需向量模型。下架旧书的私有索引不会自动清除。
+
+Mac 依赖原书库同步所用的外接盘及 SSH 配置。运行 python tools/install_book_knowledge.py 安装三个登录任务。query 通过 Mac 主动建立的 SSH 标准流接入服务器私有 Unix 套接字，未开放网络端口。vectors 每 15 分钟按版次从服务器拉取已解析正文，复用 Peak Brain 的 MLX 工作进程代码和 Qwen3-Embedding-4B-4bit-DWQ 权重。每书 2560 维向量及原文存于外接盘 01-Workspace/Books/知识库/<书号>.db，未完成的 .partial 可续建，版本不符不参与查询。不读取长期记忆数据库。
+
+hints 每 30 分钟按 Peak Brain 的错峰规则检查，每章最多抽 5 个片段各 240 字，发给 deepseek-flash 高思考生成简短检索提示，另计 API 用量。失败尝试本地 Qwen3.5-9B-8bit，信息不足可留空。每书同名 JSON 保留章节、模型和抽样位置，完成后同步 data/reader-hints/。这些提示只用于检索，引用指向实际原文。只重装单个任务时在安装命令最后加 query、vectors 或 hints。
