@@ -117,6 +117,11 @@
 - 章节顶部「听本章」使用私人服务器 MeloTTS 中文女声，支持换段、进度、定时、暂停、调速及可用的设备中文语音。见 radar/narration.py、library.py、static/listen.js 及 PORTAL.md。按本章播放，离开页面即停。网页与服务已上线，安卓仍为 1.10。服务器备份在 /root/radar-releases/20261224-listen-5bKr/backup。
 - 27 项单测与 1105 项冒烟通过。模拟 390/320px 书架行高 99/95px，已检查管理、打开、续读、设备无语音时用 WAV 播放、换段与进度恢复、定时设置以及错误反馈。线上 HTTPS 确认章节资源、鉴权和长度限制，两段实合成 WAV 均为 22050 Hz。未在本人安卓真机核实扬声器、锁屏表现和听感。
 
+## 2026-12-24 陪读底部输入与代码详解
+
+- radar/static/companion.js、companion.css 和 templates/base.html 让文字、语音共用底部位置。提问时暂隐主导航，按可见窗口高度避开键盘，聚焦只描外框。默认展开回答，可切换只看结论。radar/library.py 调整屏幕陪读提示，代码题结合原文解释前后两步的状态变化。
+- tools/companion_probe.cjs 的三宽度及模拟键盘回归、27 个单测、1105 项隔离冒烟通过。服务器副本真实模型已用 Agent 轨迹问题验证，628 页构建通过。仅更新书房页面、陪读资源与服务，备份 /root/radar-releases/20261224-dock-0E0D/backup，HTTPS 资源已复核。安卓仍为 1.11，实体手机输入法适配待实测。
+
 ## 2026-12-24 悬浮陪读与 Android 1.11（12）
 
 - radar/static/companion.js、companion.css 提供拖动贴边、可见正文或选文提问、简答、展开、上轮追问和本章笔记。关闭后清除问答上下文。radar/library.py 和 core/llm.py 复用原有鉴权、当日 20 次合用额度，流式返回 DeepSeek 正文。点击发送才提交摘录和问题。

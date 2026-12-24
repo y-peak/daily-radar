@@ -7,6 +7,7 @@
 .companion .co-orb{position:fixed;right:0;z-index:281;color:#fff;background:#085e4e;box-shadow:var(--co-shadow);width:47px;border-radius:28px 0 0 28px;touch-action:none;user-select:none;border:1px solid #ffffffba;border-right:0}
 .companion .co-orb svg{width:27px;height:27px}
 .companion .co-left{right:auto;left:0;border-radius:0 28px 28px 0;border-left:0}
+body.co-open #peak-nav{visibility:hidden}
 .co-panel{position:fixed;z-index:305;left:50%;transform:translateX(-50%);width:min(calc(100% - 28px),480px);display:flex;flex-direction:column;gap:9px;overflow:visible}
 .co-card,.co-input,.co-record,.co-msg{box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:22px;box-shadow:var(--co-shadow)}
 .co-msg{padding:9px 16px;font-size:14px}
@@ -17,13 +18,16 @@
 .co-bottom{border-top:1px solid var(--border)}
 .co-bottom button:last-child,.co-top button{color:var(--text-dim);margin-left:auto}
 .co-bottom svg,.co-top svg{width:18px;height:18px}
-.co-body{padding:0 16px 13px;overflow:auto;overscroll-behavior:contain;max-height:37vh;white-space:pre-wrap;font-size:16px;line-height:1.75}
+.co-body{padding:0 16px 13px;overflow:auto;overscroll-behavior:contain;max-height:43vh;white-space:pre-wrap;font-size:16px;line-height:1.75}
 .co-body strong{font-weight:600}
 .co-detail{margin-top:10px}
-.co-question{font-size:14px;color:var(--text-dim);margin-bottom:7px}
-.co-input,.co-record{padding:6px;gap:5px;border-radius:29px;border-color:var(--border)}
+.co-question{max-height:3.5em;overflow:auto;font-size:14px;color:var(--text-dim);margin-bottom:7px}
+.co-input,.co-record{flex:none;padding:6px;gap:5px;border-radius:29px;border-color:var(--border)}
 .co-input textarea{min-width:0;width:100%;resize:none;box-sizing:border-box;color:inherit;font:16px/24px system-ui;outline:none;border:none;padding:0 4px;background:none}
-.co-input:focus-within{border-color:var(--brand)}
+.peak .companion .co-input textarea:focus-visible{outline:none}
+.co-input:focus-within{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand),var(--co-shadow)}
+.co-input textarea{background:transparent;border-radius:0}
+
 .companion [data-mic]{background:var(--surface-2)}
 .companion [data-send],.companion [data-stop]{background:var(--brand);color:var(--surface)}
 .companion [data-send]:disabled{background:var(--surface-2);color:var(--text-dim)}

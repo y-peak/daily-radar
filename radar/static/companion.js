@@ -21,8 +21,8 @@ el.innerHTML=`
 </section>
 <div class="co-msg" role="status" hidden></div>
 <div class="co-input">
-<button data-mic aria-label="语音输入">${icon('M9 6a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0z M5 11v1a7 7 0 0 0 14 0v-1M12 19v3')}</button>
 <textarea rows="1" maxlength="400" placeholder="问 DeepSeek…" aria-label="输入问题"></textarea>
+<button data-mic aria-label="语音输入">${icon('M9 6a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0z M5 11v1a7 7 0 0 0 14 0v-1M12 19v3')}</button>
 <button data-send aria-label="发送问题" disabled>${icon('M12 20V4m-7 7 7-7 7 7')}</button></div>
 <div class="co-record" hidden><button data-cancel aria-label="取消录音">${x}</button><time></time><div class="co-wave"></div>
 <button data-stop aria-label="完成录音">${icon('M5 12l5 5L20 7')}</button></div>
@@ -40,12 +40,14 @@ try{
 const clamp=(v,min,max)=>Math.max(min,Math.min(v,max));
 function place(){
  const h=viewport?.height||innerHeight,offset=viewport?.offsetTop||0;
- const top=offset+Math.min(64,h*.12),bottom=offset+h-(h<innerHeight*.8?12:94);
+ const top=offset+Math.min(64,h*.12),bottom=offset+h-94;
  orb.style.top=clamp(offset+y*h-22,top,bottom-44)+'px';
  orb.classList.toggle('co-left',left);
  if(panel.hidden)return;
- panel.style.maxHeight=Math.max(80,bottom-top)+'px';
- panel.style.top=clamp(card.hidden?offset+y*h-panel.offsetHeight/2:bottom-panel.offsetHeight,top,bottom-panel.offsetHeight)+'px';
+ // WebView may resize either the layout viewport or only the visual viewport.
+ const inset=Math.max(0,innerHeight-offset-h);
+ panel.style.bottom='calc('+inset+'px + 10px + env(safe-area-inset-bottom))';
+ panel.style.maxHeight='calc('+Math.max(112,h-Math.min(64,h*.12)-22)+'px - env(safe-area-inset-bottom))';
 }
 function notice(text=''){
  const msg=$('.co-msg');
@@ -88,6 +90,7 @@ function open(selection=''){
   locked=selection;previous='';card.hidden=true;notice();
   input.placeholder='问选中的文字…';
  }
+ document.body.classList.add('co-open');
  orb.hidden=true;panel.hidden=false;orb.setAttribute('aria-expanded','true');
  native?.readerPanel?.(true);
  resize();
@@ -96,6 +99,7 @@ function close(){
  if(panel.hidden)return;
  cancelVoice();
  pending?.abort();pending=null;
+ document.body.classList.remove('co-open');
  input.blur();panel.hidden=true;card.hidden=true;orb.hidden=false;
  orb.setAttribute('aria-expanded','false');
  previous=locked='';input.placeholder='问 DeepSeek…';notice();
@@ -114,7 +118,7 @@ window.addEventListener('pagehide',close);
 // Read visible text nodes only. A paragraph or code block can span many screens.
 function visibleText(){
  const top=Math.max(0,document.querySelector('header.topbar')?.getBoundingClientRect().bottom||0);
- const bottom=Math.min(innerHeight,document.getElementById('peak-nav')?.getBoundingClientRect().top||innerHeight);
+ const bottom=panel.hidden?Math.min(innerHeight,document.getElementById('peak-nav')?.getBoundingClientRect().top||innerHeight):panel.getBoundingClientRect().top;
  const walk=document.createTreeWalker(page,NodeFilter.SHOW_TEXT),r=document.createRange();
  let n,out='',last;
  while((n=walk.nextNode())&&out.length<4000){
@@ -144,15 +148,18 @@ function visibleText(){
 }
 function draw(){
  const split=reply.search(/\n\s*\n/);
- const end=split>=0?split:reply.length>135?120:reply.length;
+ const end=split>=0?split:reply.length;
  $('strong').textContent=reply.slice(0,end).trim()||'正在思考…';
  detail.textContent=reply.slice(end).trim();
  more.hidden=!detail.textContent;
+ more.setAttribute('aria-expanded',String(!detail.hidden));
  place();
 }
 more.onclick=()=>{
  detail.hidden=!detail.hidden;
- more.textContent=detail.hidden?'展开详解':'收起详解';
+ more.setAttribute('aria-expanded',String(!detail.hidden));
+ $('.co-body').scrollTop=0;
+ more.textContent=detail.hidden?'展开详解':'只看结论';
  place();
 };
 save.onclick=()=>{
@@ -191,7 +198,7 @@ send.onclick=async()=>{
  const job=pending=new AbortController();
  const timeout=setTimeout(()=>job.abort(),60000);
  question=q;reply='';card.hidden=false;save.disabled=true;save.textContent='存入笔记';
- detail.hidden=true;more.textContent='展开详解';
+ detail.hidden=false;more.textContent='只看结论';
  $('.co-body').scrollTop=0;$('.co-question').textContent=q;
  input.value='';input.placeholder='正在回答…';notice();resize();draw();
  try{
