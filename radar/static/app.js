@@ -2225,7 +2225,7 @@
       if (label) {
         label.textContent = done
           ? ("已读 " + done + " / " + total + " 章 · " + pct + "%")
-          : (b && b.last ? "阅读中" : "未开始");
+          : (b && b.last ? "已打开章节" : "暂无站内进度");
       }
     }
 
@@ -2337,6 +2337,10 @@
   setupCountUp();
   setupReaderChapter();
   setupReaderShelf();
+  if (document.querySelector(".shelf")) {
+    window.addEventListener("pageshow", function(e) { if (e.persisted) setupReaderShelf(); });
+    window.addEventListener("storage", function(e) { if (!e.key || e.key === READ_KEY) setupReaderShelf(); });
+  }
   setupReaderBook();
   restoreMuted();
   updateGreeting();

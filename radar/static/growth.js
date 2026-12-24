@@ -52,6 +52,8 @@
     if(window.peakSelections)return window.peakSelections();
     try{return JSON.parse(localStorage.getItem('library.picks'))||{chosen:[],ready:[]}}catch{return {chosen:[],ready:[]}}
   }
+  const readingKey='radar.reading.v1';
+  let progress={};
   function refresh() {
     ctx = period();
     state = load() || {};
@@ -75,6 +77,19 @@
     const external=selections().external||{};
     for(const title of Object.keys(external)){
       if(!records[title])records[title]={status:'在读'};
+    }
+    // 直接从藏书进入章节不会产生选书记录。只推导显示状态，保留手动分组。
+    try { progress=JSON.parse(localStorage.getItem(readingKey))||{}; }
+    catch { progress={}; }
+    const info=selections();
+    for(const b of books){
+      const record=records[b.title];
+      if(record?.status && record.status!=='待获取')continue;
+      const {slug,ready}=readState(b,info);
+      const entry=ready&&progress[slug];
+      if(entry&&(loadReading(slug)||Object.values(entry.chapters||{}).some(Boolean))){
+        records[b.title]={...record,status:'在读'};
+      }
     }
     current = state.weeks?.[ctx.week] || {};
     picked = find(current.title);
@@ -182,8 +197,7 @@
         '<p class="entry">'+esc(v)+'</p></details>').join('')||'<small>写过的每日想法、读书笔记和往期实践会留在这里。</small>')+'</div>';
   }
   const action = (op, label, b, cls='') => '<button class="'+cls+'" data-growth="'+op+'" data-title="'+esc(b?.title)+'">'+label+'</button>';
-  function readState(b) {
-    const info=selections();
+  function readState(b,info=selections()) {
     const slug=b.slug||info.external?.[b.title]?.slug||state.downloads?.[b.title]?.slug;
     const ready=slug&&(!slug.startsWith('pg-')||info.ready.includes(slug));
     const we=window.peakWeRead?.items?.[b.title];
@@ -193,10 +207,8 @@
     return {slug,ready,status};
   }
   function loadReading(slug){
-    try{
-      const last=JSON.parse(localStorage.getItem('radar.reading.v1'))?.[slug]?.last;
-      return last&&/^[a-zA-Z0-9_-]+$/.test(last)?last:'';
-    }catch{return ''}
+    const last=progress[slug]?.last;
+    return typeof last==='string'&&/^[a-zA-Z0-9_-]+$/.test(last)?last:'';
   }
   function card(b, candidate=false, detail='', reason='') {
     const rec=records[b.title]||{},saved=shelf&&!candidate;
@@ -445,7 +457,7 @@
   if (shelf) {
     library();
     window.addEventListener('pageshow', e=>{if (e.persisted) library();});
-    window.addEventListener('storage',e=>{if (e.key===key) library();});
+    window.addEventListener('storage',e=>{if (!e.key||e.key===key||e.key===readingKey) library();});
   }
   window.addEventListener('books-changed',()=>{
     const info=window.peakSelections?.();

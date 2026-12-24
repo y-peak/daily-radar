@@ -57,6 +57,28 @@ assert.equal(new URL(url).hostname, '127.0.0.1');
     assert.deepEqual(await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,JSON.parse(localStorage.getItem(k))])),Object.keys(old)),old);
     await click('#peak-nav [data-tab=reader]');
     await el('.group').waitFor();
+    // 从藏书直接打开过的书也应进入在读，手动状态优先。
+    const shelf=await browser.newPage({viewport:{width:360,height:800},serviceWorkers:'block'});
+    shelf.setDefaultTimeout(4000);
+    await shelf.route('**/api/**',r=>r.fulfill({status:503,body:'{}'}));
+    await shelf.goto(url);
+    await shelf.evaluate(()=>{
+      localStorage.setItem('peak.growth.v1',JSON.stringify({books:{'思考，快与慢':{status:'在读'}}}));
+      localStorage.setItem('radar.reading.v1',JSON.stringify({
+        'ai-agent':{last:'ch02',chapters:{ch01:true}},'ai-infra':{last:'ch03'}
+      }));
+    });
+    await shelf.goto(url+'/reader/');
+    const reading=shelf.locator('[data-group="在读"] [data-volume]');
+    assert.equal(await reading.count(),3);
+    const agent=reading.filter({hasText:'深入理解 AI Agent'});
+    assert.match(await agent.locator('.volume-open').getAttribute('href'),/ai-agent\/ch02\.html$/);
+    await agent.locator('.volume-manage').click();
+    await agent.locator('select[data-status]').selectOption({label:'暂时搁置'});
+    await shelf.reload();
+    assert.equal(await reading.count(),2);
+    assert.equal(await shelf.locator('[data-group="暂时搁置"] [data-volume="深入理解 AI Agent"]').count(),1);
+    await shelf.context().close();
     // The book status must never pick up the update screen's landscape or height.
     await page.route('**/api/reading-picks',r=>r.fulfill({json:{chosen:[],ready:[],
       external:{'思考，快与慢':{slug:'ai-agent'}}}}));

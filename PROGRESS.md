@@ -116,3 +116,9 @@
 - 版本页的 .edition 误用于图书状态，420px 山景挤开封面、书名与管理入口。改为 #edition 与 book-access。已可读书籍点封面或标题直达上次章节或目录，管理入口保留。发现页请求完成前显示加载中。改动见 radar/static/growth.js、peak.css、peak.js。
 - 章节顶部「听本章」使用私人服务器 MeloTTS 中文女声，支持换段、进度、定时、暂停、调速及可用的设备中文语音。见 radar/narration.py、library.py、static/listen.js 及 PORTAL.md。按本章播放，离开页面即停。网页与服务已上线，安卓仍为 1.10。服务器备份在 /root/radar-releases/20261224-listen-5bKr/backup。
 - 27 项单测与 1105 项冒烟通过。模拟 390/320px 书架行高 99/95px，已检查管理、打开、续读、设备无语音时用 WAV 播放、换段与进度恢复、定时设置以及错误反馈。线上 HTTPS 确认章节资源、鉴权和长度限制，两段实合成 WAV 均为 22050 Hz。未在本人安卓真机核实扬声器、锁屏表现和听感。
+
+## 2026-12-24 书房在读与章节进度
+
+- radar/static/growth.js 从当前设备的最近章节或已读章节推导在读，保留手动分组，不回写选书和阅读记录。radar/static/app.js 将藏书列表改为描述站内章节进度，返回书房后刷新。radar/templates/base.html 已更新资源版本。
+- tools/growth_probe.cjs 复现直接阅读 Agent、Infra 时在读只计 1 本，修复后为 3 本，验证续读链接和手动搁置后刷新仍为 2 本。隔离构建 1105 项冒烟、27 项单测和浏览器回归通过。
+- 网页已发布，线上 HTTPS 首页、书房、脚本内容和选书接口已核对。回滚副本位于服务器 /root/radar-releases/20261224-progress-frR8/backup。未更换 APK，真机本地进度待用户刷新确认。
