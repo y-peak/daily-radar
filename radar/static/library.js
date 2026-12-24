@@ -370,12 +370,22 @@ const floating=button('划线',()=>{
  lines[chapter]=[...new Set([...(lines[chapter]||[]),floating.dataset.text])];
  put(lineKey,lines);getSelection().removeAllRanges();floating.hidden=true;drawLines();changed();
 });
-floating.onmousedown=e=>e.preventDefault();
+const askSelection=button('问 DeepSeek',()=>{
+ const text=askSelection.dataset.text;
+ getSelection().removeAllRanges();
+ window.peakAskSelection?.(text);
+});
+askSelection.className='lib-float ask-selection';
+askSelection.hidden=true;
+document.body.append(askSelection);
+askSelection.onmousedown=floating.onmousedown=e=>e.preventDefault();
 floating.hidden=true;floating.className='lib-float';document.body.append(floating);
 document.addEventListener('selectionchange',()=>{
  const s=getSelection(),text=s.toString().trim();
  floating.hidden=!text||text.length>500||!content.contains(s.anchorNode)||!content.contains(s.focusNode);
  if(!floating.hidden)floating.dataset.text=text;
+ askSelection.hidden=!window.peakAskSelection||!text||!content.contains(s.anchorNode)||!content.contains(s.focusNode);
+ if(!askSelection.hidden)askSelection.dataset.text=text;
 });
 function drawLines(){
  for(const mark of content.querySelectorAll('mark.lib-mark'))mark.replaceWith(document.createTextNode(mark.textContent));

@@ -382,7 +382,7 @@
 
   var suppressNextClick = false;
   function setupLongPressCopy() {
-    var SEL = ".rank-title a, code, [data-copy]";
+    var SEL = ".rank-title a, code:not(.book-content code), [data-copy]";
     var HOLD_MS = 520, MOVE_TOL = 10;
     document.addEventListener("touchstart", function (e) {
       var el = e.target.closest && e.target.closest(SEL);
@@ -488,7 +488,7 @@
 
     document.addEventListener("touchstart", function (e) {
       if (e.touches.length !== 1) return;
-      if (e.target.closest(".table-wrap, .tabs, .chips, .panel.is-collapsed, .fold")) return;
+      if (e.target.closest(".table-wrap, .tabs, .chips, .panel.is-collapsed, .fold, .companion")) return;
       sx = e.touches[0].clientX; sy = e.touches[0].clientY;
       t0 = Date.now(); tracking = true;
     }, { passive: true });

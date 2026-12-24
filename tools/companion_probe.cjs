@@ -1,0 +1,70 @@
+// Test only on an isolated static build. Simulated Android recognition and model responses.
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const url=process.argv[2];
+assert.equal(new URL(url).hostname,'127.0.0.1');
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome'});
+ try{
+ for(const width of [360,320,390]){
+  const p=await browser.newPage({viewport:{width,height:780},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  p.setDefaultTimeout(4000);
+  const errors=[],calls=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.addInitScript(()=>{
+   window.RadarNative={readerPanel(open){window.isOpen=open},readerVoice(id,action){
+    if(action==='start'){window.sid=id;window.peakVoiceEvent(id,'ready')}
+   }};
+  });
+  await p.route('**/api/**',r=>{
+   if(!r.request().url().endsWith('/reading-help'))return r.fulfill({status:503,json:{}});
+   calls.push(r.request().postDataJSON());
+   if(calls.length===3)return r.fulfill({status:429,json:{error:'已达到限额'}});
+   return r.fulfill({contentType:'application/x-ndjson',body:[{text:'“静态”指内容固定。每次调用模型时，都要让它知道该遵守哪些规则、能用哪些工具。'},{text:'\n\n举个例子，模型需要知道可以查订单。'},{done:true}].map(JSON.stringify).join('\n')+'\n'});
+  });
+  await p.goto(url+'/reader/ai-agent/ch01.html');
+  if(width===320)await p.evaluate(()=>document.body.dataset.pageTone='night');
+  const tap=s=>p.locator('.companion '+s).tap();
+  const field=p.locator('.companion textarea');
+  const y=await p.evaluate(()=>{
+   const p=[...document.querySelectorAll('.book-content p')].find(p=>p.textContent.includes('轨迹中没有'));
+   window.scrollTo({top:p.getBoundingClientRect().top+scrollY-110,behavior:'instant'});
+   return scrollY;
+  });
+  await tap('.co-orb');
+  await field.fill('为什么');
+  await tap('[data-mic]');await tap('[data-cancel]');
+  await p.evaluate(()=>window.peakVoiceEvent(window.sid,'result','迟到的结果'));
+  assert.equal(await field.inputValue(),'为什么');
+  await tap('[data-mic]');await tap('[data-stop]');
+  await p.evaluate(()=>window.peakVoiceEvent(window.sid,'result','静态前缀每次都要重新拼接？'));
+  assert.equal(calls.length,0);
+  await tap('[data-send]');
+  await p.locator('.co-card [data-more]').waitFor();
+  assert.match(calls[0].excerpt,/静态前缀/);
+  assert(!calls[0].excerpt.includes('实验 1-2'));
+  assert(await p.locator('.co-panel').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  if(process.env.D)await p.screenshot({path:process.env.D+'/assist/answer'+width+'.png'});
+  await tap('[data-more]');await p.locator('.co-detail').waitFor();
+  await tap('[data-save]');await p.locator('.co-card [data-save]:disabled').waitFor();
+  assert.match(await p.locator('.pk-read textarea').inputValue(),/查订单/);
+  await field.fill('请换个例子');await tap('[data-send]');
+  await p.locator('.co-card [data-more]').waitFor();
+  assert.match(calls[1].excerpt,/查订单/);
+  await tap('[data-close]');
+  assert(Math.abs(await p.evaluate(()=>scrollY)-y)<5);
+  await p.evaluate(()=>{
+   const t=[...document.querySelectorAll('.book-content p')].find(p=>p.textContent.includes('轨迹中没有')).firstChild;
+   getSelection().setBaseAndExtent(t,0,t,7);
+  });
+  await p.locator('.ask-selection').tap();
+  await field.fill('什么意思');await tap('[data-send]');
+  await p.getByText('已达到限额').waitFor();
+  assert.equal(await field.inputValue(),'什么意思');
+  assert(!calls[2].excerpt.includes('查订单'));
+  assert.match(calls[2].excerpt,/注意，轨迹/);
+  assert.deepEqual(errors,[]);
+  console.log('PASS',width);
+  await p.context().close();
+ }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -102,7 +102,12 @@ class LibraryTest(unittest.TestCase):
             model.base_url='https://api.deepseek.com'
             model._post.return_value={'choices':[{'message':{'content':'回答'}}]}
             payload={'question':'理解','excerpt':'节选'}
-            for _ in range(20):
+            model.stream_text.return_value=iter(['简答','\n\n例子'])
+            streamed=c.post('/api/reading-help',json=dict(payload,mode='screen'),headers=h)
+            self.assertEqual([json.loads(line) for line in streamed.data.splitlines()],
+                             [{'text':'简答'},{'text':'\n\n例子'},{'done':True}])
+            self.assertNotIn('测试',str(model.stream_text.call_args))
+            for _ in range(19):
                 self.assertEqual(c.post('/api/reading-help',json=payload,headers=h).json['answer'],'回答')
             self.assertEqual(c.post('/api/reading-help',json=payload,headers=h).status_code,429)
             self.assertNotIn('测试',str(model._post.call_args))

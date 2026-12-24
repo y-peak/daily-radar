@@ -2363,9 +2363,10 @@ try:
 
     # 反方向也查一遍：app.js 里调的每个桥方法，原生都必须真的有 ——
     # 少一个就是“点了没反应”，而这是最容易在手改代码时漏掉的
-    _called = sorted(set(re.findall(r"native\.([A-Za-z_][A-Za-z0-9_]*)\(", _js3)))
+    _bridge_js = _js3 + (ROOT / "radar/static/companion.js").read_text(encoding="utf-8")
+    _called = sorted(set(re.findall(r"native\??\.([A-Za-z_][A-Za-z0-9_]*)(?:\?\.)?\(", _bridge_js)))
     _missing = [m for m in _called if not _declares(m)]
-    check(f"⭐ app.js 调的 {len(_called)} 个桥方法原生全都实现了",
+    check(f"⭐ 网页调的 {len(_called)} 个桥方法原生全都实现了",
           lambda: eq(_missing, []))
 
     # ⭐ 第三个方向：原生暴露的桥方法必须**都被用到**。

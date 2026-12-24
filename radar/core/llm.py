@@ -185,16 +185,38 @@ class LLM:
         self._log(msg)
 
     # ------------------------------------------------------------------ 调用
-    def _post(self, payload: dict) -> dict:
-        """真发一次 POST。异常一律抛给 chat() 统一吞。"""
+    def _open_completion(self, payload: dict):
         url = f"{self.base_url}/chat/completions"
         req = urllib.request.Request(
             url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers={"Content-Type": "application/json",
                      "Authorization": f"Bearer {self.api_key}"},
             method="POST")
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+        return urllib.request.urlopen(req, timeout=self.timeout)
+
+    def _post(self, payload: dict) -> dict:
+        with self._open_completion(payload) as resp:
             return json.loads(resp.read().decode("utf-8", "replace"))
+
+    def stream_text(self, payload: dict):
+        """Only return visible text from a complete chat stream."""
+        with self._open_completion(dict(payload, stream=True)) as response:
+            for raw in response:
+                if not raw.startswith(b"data:"):
+                    continue
+                data = raw[5:].strip()
+                if data == b"[DONE]":
+                    return
+                event = json.loads(data)
+                if "error" in event:
+                    raise ValueError("upstream error")
+                for choice in event.get("choices", []):
+                    text = choice.get("delta", {}).get("content")
+                    if text:
+                        yield text
+                    if choice.get("finish_reason") not in (None, "stop"):
+                        raise ValueError("incomplete answer")
+        raise ValueError("stream disconnected")
 
     def chat(self, system: str, user: str, *, json_mode: bool = False,
              max_tokens: int | None = None, use_cache: bool = True) -> str:

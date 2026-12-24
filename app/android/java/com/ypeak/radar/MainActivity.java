@@ -308,7 +308,38 @@ public class MainActivity extends Activity {
      *    任何碰 UI 的动作都得 runOnUiThread。
      * ⚠️ 参数/返回值只支持基本类型与 String。
      */
+    private final ReaderSpeech readerSpeech = new ReaderSpeech(this);
+    private boolean readerOpen;
+
+    private boolean readerPage() {
+        return web != null && web.getUrl() != null &&
+                web.getUrl().startsWith(AppConfig.BASE_URL + "/reader/");
+    }
+
     public class NativeBridge {
+        @JavascriptInterface
+        public void readerPanel(final boolean open) {
+            runOnUiThread(new Runnable() { public void run() {
+                readerOpen = open && readerPage();
+                web.readerOpen = readerOpen;
+            }});
+        }
+
+        @JavascriptInterface
+        public void readerVoice(final String id, final String action) {
+            if (id == null || !id.matches("[a-zA-Z0-9_-]{8,64}")) return;
+            runOnUiThread(new Runnable() { public void run() {
+                if (!readerPage() || isDestroyed()) return;
+                if ("start".equals(action)) {
+                    // Confirm a pending request in the top-level reader, not a child frame.
+                    web.evaluateJavascript("window.peakVoicePending?.('" + id + "')", new ValueCallback<String>() { public void onReceiveValue(String ok) {
+                        if ("true".equals(ok) && readerPage() && hasWindowFocus())
+                            readerSpeech.start(web, id);
+                    }});
+                } else readerSpeech.command(id, action);
+            }});
+        }
+
 
         /** 当前壳的版本名，如 "1.4"。网页用来显示"我的版本"。 */
         @JavascriptInterface
@@ -1163,6 +1194,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] granted) {
         super.onRequestPermissionsResult(code, perms, granted);
+        if (code == ReaderSpeech.REQUEST) {
+            readerSpeech.permission(granted.length > 0 && granted[0] == PackageManager.PERMISSION_GRANTED);
+            return;
+        }
         if (code != REQ_NOTIFY) {
             return;
         }
@@ -1367,6 +1402,8 @@ public class MainActivity extends Activity {
 
         @Override
         public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+            readerSpeech.cancel();
+            readerOpen = web.readerOpen = false;
             hideOffline();
             // 页面一开始重载，之前那套 JS 就都不在了 —— 掀面板的钩子自然也没了
             pageLoaded = false;
@@ -1421,6 +1458,10 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && readerOpen) {
+            web.evaluateJavascript("window.peakReaderClose?.()", null);
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && web.canGoBack()) {
             web.goBack();
             return true;
@@ -1472,6 +1513,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        readerSpeech.pause();
         web.onPause();
         super.onPause();
     }
@@ -1496,6 +1538,7 @@ public class MainActivity extends Activity {
         dlMsg = null;
         // 摘掉 JS 桥再销毁 WebView：桥持有 Activity 的隐式引用，
         // 留着它会让已死的 Activity 被 JS 侧继续引用。
+        readerSpeech.cancel();
         web.removeJavascriptInterface("RadarNative");
         web.destroy();
         super.onDestroy();
@@ -1526,6 +1569,7 @@ public class MainActivity extends Activity {
 
         private float startY;
         private boolean armed;
+        boolean readerOpen;
         private OnRefresh listener;
 
         PtrWebView(android.content.Context ctx) {
@@ -1550,14 +1594,14 @@ public class MainActivity extends Activity {
                         armed = false;
                         break;
                     case MotionEvent.ACTION_MOVE:
-                        if (!armed && !canScrollVertically(-1)
+                        if (!readerOpen && !armed && !canScrollVertically(-1)
                                 && e.getY() - startY > dp(THRESHOLD_DP)) {
                             armed = true;
                         }
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        if (armed) {
+                        if (armed && !readerOpen) {
                             armed = false;
                             listener.onRefresh();
                         }
