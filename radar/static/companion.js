@@ -92,9 +92,10 @@ function place(){
  orb.classList.toggle('co-left',left);
  if(panel.hidden)return;
  // WebView may resize either the layout viewport or only the visual viewport.
+ panel.toggleAttribute('data-compact',h<480);
  const inset=Math.max(0,innerHeight-offset-h);
  panel.style.bottom='calc('+inset+'px + 10px + env(safe-area-inset-bottom))';
- panel.style.maxHeight='calc('+Math.max(112,h-Math.min(64,h*.12)-22)+'px - env(safe-area-inset-bottom))';
+ panel.style.maxHeight='min(calc(88vh - 22px - env(safe-area-inset-bottom)),calc('+Math.max(112,h-Math.min(64,h*.12)-22)+'px - env(safe-area-inset-bottom)))';
 }
 function notice(text=''){
  const msg=$('.co-msg');
@@ -194,11 +195,24 @@ function visibleText(){
  return out.trim().slice(0,4000);
 }
 // Only create trusted elements. Model text, including HTML examples, stays literal.
+function prose(parent,text){
+ const citation=/\[(\d{1,2})\]/g;
+ let last=0;
+ for(const m of text.matchAll(citation)){
+  if(!refs[Number(m[1])-1])continue;
+  const mark=document.createElement('span');
+  mark.className='co-cite';
+  mark.textContent=m[0];
+  parent.append(text.slice(last,m.index),mark);
+  last=m.index+m[0].length;
+ }
+ parent.append(text.slice(last));
+}
 function inline(parent,line,streaming){
  const tokens=/`([^`]*)`|\*\*(\S(?:.*?\S)?)\*\*/g;
  let last=0;
  for(const match of line.matchAll(tokens)){
-  parent.append(line.slice(last,match.index));
+  prose(parent,line.slice(last,match.index));
   const node=document.createElement(match[1]!==undefined?'code':'b');
   if(match[1]!==undefined)node.textContent=match[1];
   else inline(node,match[2],false);
@@ -207,18 +221,20 @@ function inline(parent,line,streaming){
  }
  let tail=line.slice(last);
  if(streaming)tail=tail.replace(/`(?=[^`]*$)|\*\*(?=\S|$)|\*$/g,'');
- parent.append(tail);
+ prose(parent,tail);
 }
 function draw(streaming=false){
+ const body=$('.co-body'),scroll=body.scrollTop;
  const lead=$('.co-lead');
  lead.replaceChildren();
  detail.replaceChildren();
- let parent=lead,block=null;
+ let parent=lead,block=null,paragraph=null;
  const lines=reply.trim().split(/\r?\n/);
  lines.forEach((line,i)=>{
   if(/^\s*```/.test(line)){
    if(block)block=null;
    else{
+    paragraph=null;
     block=document.createElement('pre');
     parent.append(block);
    }
@@ -229,14 +245,23 @@ function draw(streaming=false){
    block.append(line+(i<lines.length-1?'\n':''));
    return;
   }
-  if(!line.trim()&&parent===lead){parent=detail;return}
-  if(parent.hasChildNodes())parent.append('\n');
+  if(!line.trim()){
+   if(parent===lead&&lead.textContent.trim())parent=detail;
+   paragraph=null;
+   return;
+  }
+  if(!paragraph){
+   paragraph=document.createElement('div');
+   paragraph.className='co-para';
+   parent.append(paragraph);
+  }else paragraph.append('\n');
   const heading=line.match(/^#{1,6}\s+(.+)/);
-  const target=heading?document.createElement('b'):parent;
-  if(heading)parent.append(target);
+  const target=heading?document.createElement('b'):paragraph;
+  if(heading)paragraph.append(target);
   inline(target,heading?heading[1]:line.replace(/^[-*]\s+/,'• '),streaming&&i===lines.length-1);
  });
  if(!lead.textContent)lead.textContent='正在思考…';
+ body.scrollTop=scroll;
  more.hidden=!detail.textContent.trim();
  more.setAttribute('aria-expanded',String(!detail.hidden));
  place();
@@ -249,7 +274,7 @@ more.onclick=()=>{
  place();
 };
 function plainReply(){
- return [$('.co-lead').textContent,detail.textContent].map(s=>s.trim()).filter(Boolean).join('\n\n');
+ return Array.from(el.querySelectorAll('.co-para,.co-body pre'),node=>node.textContent).map(s=>s.trim()).filter(Boolean).join('\n\n');
 }
 save.onclick=()=>{
  const notes=document.querySelector('.pk-read textarea');

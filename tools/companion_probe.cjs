@@ -5,7 +5,7 @@ assert.equal(new URL(url).hostname,'127.0.0.1');
 (async()=>{
  const browser=await chromium.launch({channel:'chrome'});
  try{
- for(const width of [360,320,390]){
+ for(const width of [360,320,390,430]){
   const p=await browser.newPage({viewport:{width,height:780},isMobile:true,hasTouch:true,serviceWorkers:'block'});
   p.setDefaultTimeout(4000);
   const errors=[],calls=[];
@@ -27,7 +27,7 @@ assert.equal(new URL(url).hostname,'127.0.0.1');
   const field=p.locator('.companion textarea');
   const y=await p.evaluate(()=>{
    const p=[...document.querySelectorAll('.book-content p')].find(p=>p.textContent.includes('轨迹中没有'));
-   window.scrollTo({top:p.getBoundingClientRect().top+scrollY-110,behavior:'instant'});
+   window.scrollTo({top:p.getBoundingClientRect().top+scrollY-(innerWidth>400?260:110),behavior:'instant'});
    return scrollY;
   });
   await tap('.co-orb');
@@ -70,6 +70,24 @@ assert.equal(new URL(url).hostname,'127.0.0.1');
   await dock('.co-input');
   await tap('[data-more]');assert(!await p.locator('.co-detail').isVisible());
   await tap('[data-more]');await p.locator('.co-detail').waitFor();
+  assert.equal(await p.locator('.co-cite').textContent(),'[1]');
+  await field.fill('继续追问\n'.repeat(5));
+  await p.setViewportSize({width,height:348});
+  await dock('.co-input');
+  await p.evaluate(()=>document.documentElement.style.fontSize='21px');
+  await p.locator('.co-body pre').evaluate(el=>el.textContent+='very_long_variable_'.repeat(35));
+  await p.locator('.co-panel[data-compact]').waitFor();
+  assert(await p.locator('.co-body').evaluate(el=>{
+   const rect=s=>document.querySelector(s).getBoundingClientRect();
+   el.scrollTop=el.scrollHeight;
+   return el.scrollTop>0 && el.clientWidth>=el.scrollWidth &&
+     rect('.co-top').top>=0 && rect('.co-bottom').bottom<=rect('.co-input').top &&
+     rect('.co-body').bottom<=rect('.co-bottom').top+1;
+  }));
+  await p.evaluate(()=>document.documentElement.style.fontSize='');
+  await p.locator('.co-body pre').evaluate(el=>el.textContent=el.textContent.split('very_long_variable_')[0]);
+  await field.fill('');
+  await p.setViewportSize({width,height:780});
   await tap('[data-save]');await p.locator('.co-card [data-save]:disabled').waitFor();
   assert.match(await p.locator('.pk-read textarea').inputValue(),/查订单/);
   const note=await p.locator('.pk-read textarea').inputValue();

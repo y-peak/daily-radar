@@ -11,20 +11,27 @@ body.co-open #peak-nav{visibility:hidden}
 .co-panel{position:fixed;z-index:305;left:50%;transform:translateX(-50%);width:min(calc(100% - 28px),480px);display:flex;flex-direction:column;gap:9px;overflow:visible}
 .co-card,.co-input,.co-record,.co-msg{box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:22px;box-shadow:var(--co-shadow)}
 .co-msg{padding:9px 16px;font-size:14px}
-.co-card{display:flex;flex-direction:column;min-height:0;overflow:auto;overscroll-behavior:contain}
+.co-card{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .co-top,.co-bottom,.co-record,.co-input{display:flex;align-items:center;justify-content:space-between}
-.co-top,.co-bottom{padding:0 16px;font-size:14px;color:var(--brand)}
+.co-top,.co-bottom{flex:none;padding:0 16px;font-size:14px;color:var(--brand)}
 .co-top button{margin-right:-12px}
 .co-bottom{border-top:1px solid var(--border)}
 .co-bottom button:last-child,.co-top button{color:var(--text-dim);margin-left:auto}
 .co-bottom svg,.co-top svg{width:18px;height:18px}
-.co-body{padding:0 16px 13px;overflow:auto;overscroll-behavior:contain;max-height:43vh;white-space:pre-wrap;font-size:16px;line-height:1.75}
-.co-lead{font-weight:500}
-.co-body b{font-weight:700;color:var(--brand)}
+.co-body{box-sizing:border-box;min-height:0;padding:2px 16px 14px;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;max-height:min(38vh,410px);white-space:pre-wrap;font-size:1rem;line-height:1.72;word-break:normal}
+.co-lead{font-weight:450}
+.co-body b{font-weight:650;color:inherit}
+.co-lead b{color:var(--brand)}
+.co-body .co-cite{font:500 .8em/1 system-ui;color:var(--brand);vertical-align:.15em;margin-inline:2px}
+.co-body .co-para+.co-para{margin-top:.7em}
+.co-body .co-para{white-space:pre-wrap}
+.co-panel[data-compact] .co-input textarea{max-height:50px}
+.co-panel[data-compact] .co-body{max-height:none}
+.co-panel[data-compact] .co-question{max-height:1.7em}
 .co-body code,.co-body pre{font: .91em/1.6 ui-monospace,monospace;color:inherit;background:#74998c20;border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere}
 .co-body code{padding:.1em .24em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.co-body pre{padding:10px 12px;margin:6px 0;text-align:left}
-.co-detail{margin-top:10px}
+.co-body pre{padding:10px 12px;margin:8px 0;text-align:left;tab-size:2;max-width:100%;box-sizing:border-box}
+.co-detail{margin-top:.75em;padding-top:.75em;border-top:1px solid var(--border)}
 .co-question{max-height:3.5em;overflow:auto;font-size:14px;color:var(--text-dim);margin-bottom:7px}
 .co-input,.co-record{flex:none;padding:6px;gap:5px;border-radius:29px;border-color:var(--border)}
 .co-input textarea{min-width:0;width:100%;resize:none;box-sizing:border-box;color:inherit;font:16px/24px system-ui;outline:none;border:none;padding:0 4px;background:none}
@@ -41,10 +48,14 @@ body.co-open #peak-nav{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){.co-panel,.co-card{animation:co-appear .15s ease-out}}
 @keyframes co-appear{from{opacity:.3;translate:0 4px}}
 .co-sources{white-space:normal;font-size:14px}
-.co-sources summary{color:var(--brand);cursor:pointer;padding:10px 0 0;font-weight:600;min-height:40px}
+.co-sources summary{color:var(--brand);cursor:pointer;padding:10px 0 0;font-weight:600;min-height:44px}
 .co-sources a{display:block;color:var(--brand);padding:10px 0;border-top:1px solid var(--border);text-decoration:none}
 .co-sources small{display:block;color:var(--text-dim);font-size:13px;line-height:1.6;margin-top:5px}
 .co-bottom button:last-child{margin-left:0}
 .lib-reading select[aria-label="陪读检索范围"]{display:block;width:100%;margin-top:6px}
 .book-content .kb-target{scroll-margin-top:84px;background:var(--brand-dim);box-shadow:inset 3px 0 var(--brand)}
 @media(max-width:355px){.co-bottom{padding:0 10px;font-size:13px}}
+/* Keep the controls in view while Android resizes before visualViewport fires. */
+@media(max-height:479px){
+ .co-panel .co-input textarea{max-height:50px}
+}
