@@ -7,7 +7,7 @@ Android 1.10 WebView 与浏览器共用网页。前端见 radar/templates/base.h
 - /api/desk 提供最近一次新闻导读与 GitHub 日榜分析，沿用现有采集及模型预算。
 - /api/rankings 从 data/rankings.json 加载外接盘同步的公开榜单快照，独立于每日网页重建。只接收元数据。第一次加载失败后可回退到此设备已有的缓存。
 - /api/funds/六位代码 查询东方财富历史公布净值，半小时缓存。图表为单位净值，非累计收益或实时价格。基金名称由用户填写。
-- 旧版自选、市场、设置与新闻均保留。阅读器兼容原有 radar.reading.v1 记录，语音可用性取决于浏览器与系统语音引擎。
+- 旧版自选、市场、设置与新闻均保留。阅读器兼容原有 radar.reading.v1 记录，浏览器语音输入取决于浏览器能力。Android 1.12 起陪读提问使用 Mac 千问转写。
 
 ## 更新
 
@@ -117,3 +117,9 @@ Mac 的 com.ypeak.radar-deep 登录后和每 30 分钟使用采集任务的 Pyth
 Mac 依赖原书库同步所用的外接盘及 SSH 配置。运行 python tools/install_book_knowledge.py 安装三个登录任务。query 通过 Mac 主动建立的 SSH 标准流接入服务器私有 Unix 套接字，未开放网络端口。vectors 每 15 分钟按版次从服务器拉取已解析正文，复用 Peak Brain 的 MLX 工作进程代码和 Qwen3-Embedding-4B-4bit-DWQ 权重。每书 2560 维向量及原文存于外接盘 01-Workspace/Books/知识库/<书号>.db，未完成的 .partial 可续建，版本不符不参与查询。不读取长期记忆数据库。
 
 hints 每 30 分钟按 Peak Brain 的错峰规则检查，每章最多抽 5 个片段各 240 字，发给 deepseek-flash 高思考生成简短检索提示，另计 API 用量。失败尝试本地 Qwen3.5-9B-8bit，信息不足可留空。每书同名 JSON 保留章节、模型和抽样位置，完成后同步 data/reader-hints/。这些提示只用于检索，引用指向实际原文。只重装单个任务时在安装命令最后加 query、vectors 或 hints。
+
+## 陪读语音输入
+
+Android 1.12（13）起在书页点麦克风，允许录音后说出问题，点对号转写。到一分钟时暂停等待确认，点取消放弃。结果追加到可编辑草稿，确认发送才交给陪读模型。切到后台会结束当前语音操作，已提交转写的任务可能继续执行，返回的文字会被丢弃。Mac 离线时可打字。
+
+ReaderSpeech.java 用麦克风录制单声道 AAC/M4A，临时文件打开后即解除目录链接。/api/reader-transcribe 仅接受鉴权并带 X-Reading 的音频请求，上限 512000 字节。radar/reader_voice.py 通过本机回环连接 Peak Remote 的 peak-voice 服务，复用同一台 Mac 的 Qwen3-ASR-1.7B 和热词。服务端仅在内存中转，不建录音档案。/api/reading-voice 仍是听书朗读接口。浏览器保留原识别方式。

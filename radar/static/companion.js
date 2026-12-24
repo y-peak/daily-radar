@@ -351,7 +351,7 @@ const record=$('.co-record'),wave=$('.co-wave'),stop=$('[data-stop]');
 for(let n=0;n<22;n++)wave.append(document.createElement('i'));
 function cancelVoice(){
  if(!voice)return;
- const v=voice;voice=null;
+ const v=voice;voice=null;notice();
  clearInterval(v.timer);clearTimeout(v.timeout);
  if(v.browser){try{v.browser.abort()}catch{}}
  else native?.readerVoice?.(v.id,'cancel');
@@ -363,7 +363,12 @@ function limit(ms){
  clearTimeout(v.timeout);
  v.timeout=setTimeout(()=>{
   if(voice!==v)return;
-  if(v.ready&&!v.waiting)stop.click();
+  if(v.ready&&!v.waiting&&!v.browser&&native?.versionCode?.()>=13){
+   clearInterval(v.timer);
+   native.readerVoice(v.id,'hold');
+   $('time').textContent='1:00';wave.hidden=true;
+   notice('录音已满一分钟，点对号转写或取消');
+  }else if(v.ready&&!v.waiting)stop.click();
   else{cancelVoice();notice('语音识别超时，原问题已保留')}
  },ms);
 }
@@ -383,11 +388,14 @@ window.peakVoiceEvent=(id,type,value)=>{
   const bar=wave.firstElementChild;
   bar.style.height=clamp((Number(value)-1)*3,3,31)+'px';wave.append(bar);
  }else if(type==='waiting'&&!v.waiting){
-  v.waiting=true;stop.disabled=true;clearInterval(v.timer);
-  $('time').textContent='转写中…';wave.hidden=true;limit(12000);
+  notice();v.waiting=true;stop.disabled=true;clearInterval(v.timer);
+  $('time').textContent='转写中…';wave.hidden=true;limit(v.browser?12000:105000);
  }else if(['result','error','cancel'].includes(type)){
   cancelVoice();
-  if(type==='error')notice(value);
+  if(type==='error'){
+   const legacy=value?.includes('系统语音识别')||value?.includes('系统没有语音识别');
+   notice(legacy?'请在「我的」更新至 1.12，使用与 Remote 相同的 Mac 语音转写':value);
+  }
   if(type==='result'){
    const text=(value||'').trim();
    if(!text)return notice('没听清，请再说一次');
@@ -409,7 +417,7 @@ mic.onclick=()=>{
  const BrowserSpeech=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!native?.readerVoice&&(native||!BrowserSpeech)){
   input.focus();
-  return notice(native?'请更新至 1.11，或使用输入法语音':'浏览器不支持语音识别，请使用输入法语音');
+  return notice(native?'请更新至 1.12，或使用输入法语音':'浏览器不支持语音识别，请使用输入法语音');
  }
  document.querySelector('.listen-panel:not([hidden]) [data-close]')?.click();
  input.blur();

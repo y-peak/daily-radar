@@ -107,6 +107,8 @@ def register(app,cfg,token):
 
     from radar import narration
     narration.register(app,guard)
+    from radar import reader_voice
+    reader_voice.register(app,token)
 
     from functools import lru_cache
 

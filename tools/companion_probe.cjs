@@ -11,7 +11,7 @@ assert.equal(new URL(url).hostname,'127.0.0.1');
   const errors=[],calls=[];
   p.on('pageerror',e=>errors.push(e.message));
   await p.addInitScript(()=>{
-   window.RadarNative={readerPanel(open){window.isOpen=open},readerVoice(id,action){
+   window.RadarNative={versionCode(){return 13},readerPanel(open){window.isOpen=open},readerVoice(id,action){
     if(action==='start'){window.sid=id;window.peakVoiceEvent(id,'ready')}
    }};
   });
@@ -45,6 +45,14 @@ assert.equal(new URL(url).hostname,'127.0.0.1');
   await p.setViewportSize({width,height:780});
   await tap('[data-mic]');await dock('.co-record');await tap('[data-cancel]');
   await p.evaluate(()=>window.peakVoiceEvent(window.sid,'result','迟到的结果'));
+  assert.equal(await field.inputValue(),'为什么');
+  await tap('[data-mic]');await tap('[data-stop]');
+  await p.evaluate(()=>window.peakVoiceEvent(window.sid,'error','Mac 转写服务未连接，可先打字'));
+  await p.getByText('Mac 转写服务未连接，可先打字').waitFor();
+  assert.equal(await field.inputValue(),'为什么');
+  await tap('[data-mic]');await tap('[data-stop]');
+  await tap('[data-cancel]');
+  await p.evaluate(()=>window.peakVoiceEvent(window.sid,'result','取消后返回'));
   assert.equal(await field.inputValue(),'为什么');
   await tap('[data-mic]');await tap('[data-stop]');
   await p.evaluate(()=>window.peakVoiceEvent(window.sid,'result','静态前缀每次都要重新拼接？'));
