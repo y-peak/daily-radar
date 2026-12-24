@@ -59,3 +59,31 @@ class BookIndex(TestCase):
     def test_reuse_unchanged_index(self):
         with patch.object(kb,'encode',side_effect=AssertionError):
             kb.rebuild(self.cfg)
+
+    def test_flash_search(self):
+        from unittest.mock import Mock
+        model=Mock(timeout=30)
+        model._post.return_value={'choices':[{'message':{
+            'content':'{"keywords":"stable_prefix","chapters":[1,99,-1,1]}'}}]}
+        with patch.object(kb,'encode') as encode:
+            hits,warnings=kb.retrieve(self.cfg,'ai-agent','ch01','哪个保持不动','',model=model)
+            encode.assert_not_called()
+        self.assertFalse(warnings)
+        self.assertEqual(hits[0]['chapter'],'ch02')
+        self.assertEqual({x['book'] for x in hits},{'ai-agent'})
+        model._post.assert_called_once()
+        self.assertEqual(model._post.call_args.args[0]['model'],'deepseek-flash')
+        self.assertEqual(model.timeout,30)
+
+    def test_flash_failure(self):
+        from unittest.mock import Mock
+        for failure in [TimeoutError,KeyError]:
+            model=Mock(timeout=30)
+            model._post.side_effect=failure
+            with patch.object(kb,'encode',side_effect=ImportError) as encode:
+                hits,warnings=kb.retrieve(self.cfg,'ai-agent','ch01','stable_prefix','','ai-infra',model)
+                encode.assert_called_once()
+            self.assertIn('Flash',warnings[0])
+            self.assertEqual({x['book'] for x in hits},{'ai-agent','ai-infra'})
+            self.assertEqual(model.timeout,30)
+            model._post.assert_called_once()
