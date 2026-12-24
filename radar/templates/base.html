@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v=21sun">
 <link rel="stylesheet" href="/static/style.css?v={{ asset_ver }}">
 <link rel="stylesheet" href="/static/peak.css?v=20261224listen">
-{% if active == "reader" %}<link rel="stylesheet" href="/static/library.css?v=21c"><link rel="stylesheet" href="/static/companion.css?v=20261224kb">{% endif %}
+{% if active == "reader" %}<link rel="stylesheet" href="/static/library.css?v=21c"><link rel="stylesheet" href="/static/companion.css?v=20261224fmt">{% endif %}
 </head>
 <body class="peak {% if active == 'reader' %}reader-page{% elif active == 'settings' %}settings-page{% endif %}{% if not active %}desk{% endif %}" data-fingerprint="{{ fingerprint }}">
 
@@ -243,6 +243,6 @@
 <script src="/static/peak.js?v=20261224listen"></script>
 {% if active == "reader" or not active %}<script src="/static/library.js?v=20261224float"></script>{% endif %}
 {% if active == "reader" %}<script src="/static/listen.js?v=20261224listen"></script>
-<script src="/static/companion.js?v=20261224kb"></script>{% endif %}
+<script src="/static/companion.js?v=20261224fmt"></script>{% endif %}
 </body>
 </html>

@@ -16,7 +16,7 @@ el.innerHTML=`
 <div class="co-panel" hidden>
 <section class="co-card" hidden>
 <div class="co-top"><b>✧　DeepSeek</b><button aria-label="收起回答" data-close>${x}</button></div>
-<div class="co-body"><div class="co-question"></div><strong></strong><div class="co-detail" hidden></div><div class="co-sources"></div></div>
+<div class="co-body"><div class="co-question"></div><div class="co-lead"></div><div class="co-detail" hidden></div><div class="co-sources"></div></div>
 <div class="co-bottom"><button data-more>展开详解</button><button data-review>复盘</button><button data-save>${icon('M5 3h14v18l-7-4-7 4z')}存入笔记</button></div>
 </section>
 <div class="co-msg" role="status" hidden></div>
@@ -71,7 +71,7 @@ function showSources(rows,warnings){
 }
 function forget(){
  turns.length=0;previous='';clearSources();
- $('.co-question').textContent=$('strong').textContent=detail.textContent='';
+ $('.co-question').textContent=$('.co-lead').textContent=detail.textContent='';
  reply=question='';
 }
 if(scope)scope.onchange=()=>{close();forget();input.value=''};
@@ -193,12 +193,51 @@ function visibleText(){
  }
  return out.trim().slice(0,4000);
 }
-function draw(){
- const split=reply.search(/\n\s*\n/);
- const end=split>=0?split:reply.length;
- $('strong').textContent=reply.slice(0,end).trim()||'正在思考…';
- detail.textContent=reply.slice(end).trim();
- more.hidden=!detail.textContent;
+// Only create trusted elements. Model text, including HTML examples, stays literal.
+function inline(parent,line,streaming){
+ const tokens=/`([^`]*)`|\*\*(\S(?:.*?\S)?)\*\*/g;
+ let last=0;
+ for(const match of line.matchAll(tokens)){
+  parent.append(line.slice(last,match.index));
+  const node=document.createElement(match[1]!==undefined?'code':'b');
+  if(match[1]!==undefined)node.textContent=match[1];
+  else inline(node,match[2],false);
+  parent.append(node);
+  last=match.index+match[0].length;
+ }
+ let tail=line.slice(last);
+ if(streaming)tail=tail.replace(/`(?=[^`]*$)|\*\*(?=\S|$)|\*$/g,'');
+ parent.append(tail);
+}
+function draw(streaming=false){
+ const lead=$('.co-lead');
+ lead.replaceChildren();
+ detail.replaceChildren();
+ let parent=lead,block=null;
+ const lines=reply.trim().split(/\r?\n/);
+ lines.forEach((line,i)=>{
+  if(/^\s*```/.test(line)){
+   if(block)block=null;
+   else{
+    block=document.createElement('pre');
+    parent.append(block);
+   }
+   return;
+  }
+  if(block){
+   if(streaming&&i===lines.length-1&&/^`{1,2}$/.test(line))return;
+   block.append(line+(i<lines.length-1?'\n':''));
+   return;
+  }
+  if(!line.trim()&&parent===lead){parent=detail;return}
+  if(parent.hasChildNodes())parent.append('\n');
+  const heading=line.match(/^#{1,6}\s+(.+)/);
+  const target=heading?document.createElement('b'):parent;
+  if(heading)parent.append(target);
+  inline(target,heading?heading[1]:line.replace(/^[-*]\s+/,'• '),streaming&&i===lines.length-1);
+ });
+ if(!lead.textContent)lead.textContent='正在思考…';
+ more.hidden=!detail.textContent.trim();
  more.setAttribute('aria-expanded',String(!detail.hidden));
  place();
 }
@@ -209,10 +248,13 @@ more.onclick=()=>{
  more.textContent=detail.hidden?'展开详解':'只看结论';
  place();
 };
+function plainReply(){
+ return [$('.co-lead').textContent,detail.textContent].map(s=>s.trim()).filter(Boolean).join('\n\n');
+}
 save.onclick=()=>{
  const notes=document.querySelector('.pk-read textarea');
  const citations=refs.map((row,i)=>sourceLabel(row,i)+' '+sourceURL(row)).join('\n');
- const text=notes.value+(notes.value?'\n\n':'')+question+'\n'+reply+(citations?'\n\n检索原文\n'+citations:'');
+ const text=notes.value+(notes.value?'\n\n':'')+question+'\n'+plainReply()+(citations?'\n\n检索原文\n'+citations:'');
  notes.value=text;
  notes.dispatchEvent(new Event('input',{bubbles:true}));
  try{
@@ -255,14 +297,15 @@ send.onclick=async()=>{
    body:JSON.stringify({mode:'screen',question:q,excerpt,book:reader.dataset.book,chapter:reader.dataset.chapter,compare:scope?.value||undefined}),signal:job.signal,cache:'no-store'});
   if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'暂时无法回答，请重试');
   if(r.headers.get('Content-Type')?.includes('ndjson')){
-   await stream(r,part=>{if(job===pending){reply+=part;draw()}},(rows,warnings)=>{if(job===pending)showSources(rows,warnings)});
+   await stream(r,part=>{if(job===pending){reply+=part;draw(true)}},(rows,warnings)=>{if(job===pending)showSources(rows,warnings)});
   }else{
    const data=await r.json();if(job!==pending)return;
-   reply=data.answer||'';draw();
+   reply=data.answer||'';
   }
   if(job!==pending)return;
   if(!reply.trim())throw Error('未收到回答，请重新发送');
-  turns.push(question+'\n'+reply.slice(0,360));
+  draw();
+  turns.push(question+'\n'+plainReply().slice(0,360));
   if(turns.length>4)turns.shift();
   previous=turns.join('\n').slice(-1700);
   review.disabled=false;

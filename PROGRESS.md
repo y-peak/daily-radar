@@ -117,6 +117,11 @@
 - 章节顶部「听本章」使用私人服务器 MeloTTS 中文女声，支持换段、进度、定时、暂停、调速及可用的设备中文语音。见 radar/narration.py、library.py、static/listen.js 及 PORTAL.md。按本章播放，离开页面即停。网页与服务已上线，安卓仍为 1.10。服务器备份在 /root/radar-releases/20261224-listen-5bKr/backup。
 - 27 项单测与 1105 项冒烟通过。模拟 390/320px 书架行高 99/95px，已检查管理、打开、续读、设备无语音时用 WAV 播放、换段与进度恢复、定时设置以及错误反馈。线上 HTTPS 确认章节资源、鉴权和长度限制，两段实合成 WAV 均为 22050 Hz。未在本人安卓真机核实扬声器、锁屏表现和听感。
 
+## 2026-12-24 陪读回答排版
+
+- companion.js、companion.css 处理流式重点、行内代码与代码块，笔记和追问取可读文本。保留引用与代码运算符，模型内容只作为文本节点展示。base.html 更新阅读资源版本为 20261224fmt，线上原位更新 232 个页面，保留其他页面变更。
+- 测试副本 1105 项冒烟及 tools/companion_probe.cjs 的 320、360、390 宽度通过，覆盖拆开的标记、代码、HTML 字面量和笔记。线上鉴权验证通过。未测 Android 真机。
+
 ## 2026-12-24 书房复用千问与错峰提炼
 
 - b6762ed 已推送，服务器部署 radar/knowledge.py 和 radar/book_bridge.py，Mac 的 tools/book_vectors.py、book_cards.py 复用 Peak Brain 模型环境，知识库和长期记忆数据隔离。外接盘 01-Workspace/Books/知识库 下六个 SQLite、六份 JSON。核对 5016 条正文、位置、版次和 2560 维单位向量，128 章抽样提示中 Flash 高思考处理 120 章，9B 备用处理 8 章，5 个缺少正文的章节提示留空。服务器保留全文索引和检索提示，校验哈希后删除 BGE 权重及分词器，索引任务再次运行成功。

@@ -19,7 +19,11 @@ body.co-open #peak-nav{visibility:hidden}
 .co-bottom button:last-child,.co-top button{color:var(--text-dim);margin-left:auto}
 .co-bottom svg,.co-top svg{width:18px;height:18px}
 .co-body{padding:0 16px 13px;overflow:auto;overscroll-behavior:contain;max-height:43vh;white-space:pre-wrap;font-size:16px;line-height:1.75}
-.co-body strong{font-weight:600}
+.co-lead{font-weight:500}
+.co-body b{font-weight:700;color:var(--brand)}
+.co-body code,.co-body pre{font: .91em/1.6 ui-monospace,monospace;color:inherit;background:#74998c20;border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.co-body code{padding:.1em .24em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.co-body pre{padding:10px 12px;margin:6px 0;text-align:left}
 .co-detail{margin-top:10px}
 .co-question{max-height:3.5em;overflow:auto;font-size:14px;color:var(--text-dim);margin-bottom:7px}
 .co-input,.co-record{flex:none;padding:6px;gap:5px;border-radius:29px;border-color:var(--border)}
