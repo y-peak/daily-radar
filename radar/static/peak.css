@@ -476,3 +476,32 @@ body.reading-tool{overflow:hidden}
 .listen-panel .listen-line{font-weight:500;font-family:inherit;font-size:15px;line-height:1.75;color:var(--text);margin:6px 0;overflow-wrap:anywhere}
 .listen-options{margin:12px 0;display:grid;grid-template-columns:1.4fr .86fr 1.15fr}
 .listen-options select{width:100%;min-width:0;border-radius:11px;padding:0 4px;font-size:13px;background:var(--surface-2);color:var(--text)}
+
+/* 续读优先，书房保留一份管理入口。 */
+#peak-app .home-book{margin-top:18px;background:radial-gradient(ellipse at 95% 25%,#235b4f,transparent 72%),#103c35;color:#e2f1e9;border-radius:21px;--jw:68px;gap:18px;padding:22px}
+#peak-app .home-book .grow{min-width:0;overflow-wrap:anywhere;flex:1}
+#peak-app .home-book small{color:#cef477;font-weight:600}
+#peak-app .home-book strong{font-size:19px;color:#fff;line-height:1.42;margin:5px 0}
+#peak-app .weekly-link.cta{display:flex;padding:12px 15px;background:var(--surface);border:1px solid var(--border);font-size:14px;border-radius:15px;color:var(--brand);margin-top:12px;font-weight:500}
+#peak-app .weekly-link strong{color:var(--text);font-weight:550}
+.peak .shelf-duplicate,.peak .owned[hidden],.peak .owned [hidden],.peak #resume[hidden]{display:none!important}
+#peak-app .mine-version:not(.newer){padding:14px 17px;background:var(--surface);color:var(--text)}
+#peak-app .mine-version:not(.newer) img{width:32px;height:32px;border-radius:9px}
+#peak-app .mine-version:not(.newer) small{color:var(--text-dim);font-size:12px}
+#peak-app .mine-version:not(.newer) strong{font-size:15px}
+#peak-app .job-info{margin:14px 0}
+#peak-app .job-info summary{min-height:28px;font-size:15px}
+#peak-app .job-data small{display:block;margin-top:3px}
+#peak-app .load-tools{min-height:48px;border-radius:15px;background:var(--surface);border:1px solid var(--border)}
+#peak-app .entry{white-space:pre-wrap;overflow-wrap:anywhere}
+.reader.wrap-code .book-content pre,.reader.wrap-code .book-content pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;min-width:0}
+.reader .expand-code,.code-view button{display:block;padding:9px 13px;background:var(--brand-dim);color:var(--brand-deep);font-size:13px;min-height:40px;border:0;border-radius:12px;font-weight:600}
+.reader .expand-code{margin:14px auto -6px 0;position:relative;z-index:1}
+.code-view{width:min(94vw,840px);max-width:96vw;padding:16px;border-radius:20px;border:1px solid var(--border);color:var(--text);background:var(--surface)}
+.code-view::backdrop{background:#071e1db0}
+.code-view header{display:flex;align-items:center;gap:9px}
+.code-view strong{margin-right:auto}
+.code-view pre{white-space:pre-wrap;overflow-wrap:anywhere;font:17px/1.75 ui-monospace,monospace;max-height:65dvh;overflow:auto}
+#finish-book{white-space:normal}
+.citation-back{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));padding:11px 18px;border-radius:24px;border:1px solid #ffffff38;background:var(--ink);box-shadow:0 3px 16px #102e2930;color:white;font-size:15px;z-index:141}
+.co-open .citation-back{display:none}

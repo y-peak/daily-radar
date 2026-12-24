@@ -78,7 +78,7 @@ def run(remote):
         todo=[r for r in sample(rows) if r[0] not in cards]
         for i in range(0,len(todo),4):
             if flash_memory.resume_at():
-                return
+                raise SystemExit(77)
             batch=todo[i:i+4]
             source,hints=generate(batch,local)
             for (ch,name,parts),hint in zip(batch,hints,strict=True):
@@ -101,8 +101,8 @@ if __name__=='__main__':
         try:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
-            raise SystemExit(0)
+            raise SystemExit(75)
         try:
             run(client(env))
         except flash_memory.OffPeakWait:
-            pass
+            raise SystemExit(77)

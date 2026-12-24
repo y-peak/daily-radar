@@ -61,6 +61,7 @@ function showSources(rows,warnings){
   link.onclick=e=>{
    e.preventDefault();
    const url=link.href;
+   rememberTrip(url);
    close();
    if(url===location.href)window.dispatchEvent(new Event('hashchange'));
    else location.assign(url);
@@ -69,6 +70,55 @@ function showSources(rows,warnings){
  });
  sources.append(list);
 }
+// One tab, one pending trip to a citation. Never sync this data to notes or the server.
+const returnKey='peak.reader.citation';
+function rememberTrip(url){
+ if(!reply||pending||url===location.href)return;
+ try{
+  const id=String(Date.now());
+  history.replaceState({...history.state,readerReturn:id},'',location.href);
+  sessionStorage.setItem(returnKey,JSON.stringify({id,from:location.href,to:url,y:scrollY,
+   question,reply,refs,turns,previous,locked,scope:scope?.value,scroll:$('.co-body').scrollTop,
+   saved:save.disabled,draft:input.value,folded:detail.hidden,
+   warnings:[...sources.querySelectorAll(':scope > small')].map(n=>n.textContent)}));
+ }catch{}
+}
+function resumeTrip(){
+ document.querySelector('.citation-back')?.remove();
+ let trip;
+ try{
+  trip=JSON.parse(sessionStorage.getItem(returnKey));
+  if(!trip)return;
+  if(Date.now()-Number(trip.id)>600000||![trip.from,trip.to].includes(location.href)){
+   sessionStorage.removeItem(returnKey);return;
+  }
+  if(location.href===trip.to){
+   const back=document.createElement('button');
+   back.className='citation-back';back.textContent='‹ 返回问答';
+   back.onclick=()=>history.back();
+   document.body.append(back);
+   return;
+  }
+  if(history.state?.readerReturn!==trip.id)return;
+  sessionStorage.removeItem(returnKey);
+ }catch{return}
+ requestAnimationFrame(()=>{
+  scrollTo({top:trip.y,behavior:'instant'});
+  if(scope)scope.value=trip.scope||'';
+  open();
+  previous=trip.previous;locked=trip.locked;question=trip.question;reply=trip.reply;
+  turns.splice(0,turns.length,...trip.turns);
+  $('.co-question').textContent=question;
+  card.hidden=false;detail.hidden=trip.folded;input.value=trip.draft;
+  more.textContent=detail.hidden?'展开详解':'只看结论';
+  input.placeholder='继续追问…';review.disabled=false;
+  save.disabled=trip.saved;save.textContent=trip.saved?'已存入笔记':'存入笔记';
+  showSources(trip.refs,trip.warnings);draw();resize();
+  $('.co-body').scrollTop=trip.scroll;
+ });
+}
+window.addEventListener('pageshow',resumeTrip);
+window.addEventListener('hashchange',resumeTrip);
 function forget(){
  turns.length=0;previous='';clearSources();
  $('.co-question').textContent=$('.co-lead').textContent=detail.textContent='';

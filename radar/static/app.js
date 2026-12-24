@@ -1984,7 +1984,6 @@
     var bookTitle = root.getAttribute("data-book-title") || "";
     var chapter = root.getAttribute("data-chapter");
     var chapterTitle = root.getAttribute("data-chapter-title") || "";
-    var total = parseInt(root.getAttribute("data-total"), 10) || 0;
     if (!book || !chapter) return;
 
     var bar = document.getElementById("read-bar-fill");
@@ -2146,8 +2145,8 @@
         paint();
         vibrate(done ? 12 : 6);
         if (done) {
-          toast(total && readCount(readStore()[book] || {}) >= total
-            ? "这本书读完了 🎉" : "已标记为读完");
+          toast("本章已读完");
+          window.PeakReading.checkComplete();
         }
       });
     }
@@ -2195,11 +2194,9 @@
       var pct = curPct();
       if (bar) bar.style.width = pct.toFixed(1) + "%";
       saveSoon();
-      /* 85% 视为读完 —— 结尾常是注释/参考文献，不必真的滑到底 */
-      if (!auto && pct >= 85 && !isDone() && (!location.hash.startsWith("#kb-") || userScrolled)) {
+      if (!auto && pct >= 85 && !isDone() && userScrolled) {
         auto = true;
-        readSet(book, bookTitle, chapter, chapterTitle, true);
-        paint();
+        if (btnText) btnText.textContent = "确认本章已读";
       }
     }
     var ticking = false;
@@ -2238,7 +2235,7 @@
       if (fill) fill.style.width = pct + "%";
       if (label) {
         label.textContent = done
-          ? ("已读 " + done + " / " + total + " 章 · " + pct + "%")
+          ? ("已读 " + done + " / " + total + " 篇 · " + pct + "%")
           : (b && b.last ? "已打开章节" : "暂无站内进度");
       }
     }

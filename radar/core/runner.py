@@ -19,6 +19,7 @@ from . import store
 from .config import Config
 from .module import Context, Module
 from .render import build_site
+from .publication import serialized
 
 
 def today() -> str:
@@ -87,6 +88,7 @@ def run_module(module: Module, ctx: Context, log: Callable[[str], None]) -> dict
     return record
 
 
+@serialized
 def run_all(cfg: Config, app: dict, modules: list[Module], ctx: Context,
             log: Callable[[str], None] = print, skip_site: bool = False,
             all_modules: list[Module] | None = None) -> dict:

@@ -13,11 +13,11 @@
 
 <section class="panel">
   <div class="panel-head">
-    <h2>相关新闻</h2>
+    <h2>财经快讯</h2>
     <span class="badge muted">{{ stats.get('total', 0) }} 条</span>
   </div>
 
-  <div class="news-hero">
+  <details><summary>本次命中自选 {{ stats.get('watch', 0) }} 条 · 查看统计</summary><div class="news-hero">
     <div class="stat-cell accent">
       <div class="label">今日新增</div>
       <span class="num">{{ stats.get('fresh', 0) }}</span>
@@ -40,15 +40,15 @@
     </div>
   </div>
 
+  </details>
   {# ⚠️ 来源挂了必须说出来。不说的话用户会以为"今天真的没有相关新闻"，
       而真相是"我们没拿到" —— 这两种情况必须分清。 #}
   {% if errors %}
-  <div class="news-warn">
-    ⚠️ 有来源没拉到，下面的条数会偏少：
+  <details class="news-warn"><summary>部分来源暂未更新 · 查看数据状态</summary>
     {% for key, msg in errors.items() %}
     <div class="news-warn-line"><code>{{ key }}</code> {{ msg }}</div>
     {% endfor %}
-  </div>
+  </details>
   {% endif %}
 
   {% if digest %}

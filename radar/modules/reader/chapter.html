@@ -1,10 +1,10 @@
 {# 第 3 层：章节阅读页。
    这是真正"读"的地方，所以一切让位于正文：窄栏、够大的行距、克制的装饰。
-   顶部的阅读进度条由 app.js 按滚动填充；读完自动记进度到 localStorage。 #}
+   顶部的阅读进度条由 app.js 按滚动填充；按位置记进度到 localStorage。 #}
 
 <div class="reader" data-book="{{ book.slug }}" data-book-title="{{ book.title }}"
      data-chapter="{{ chapter.slug }}" data-chapter-title="{{ chapter.title }}"
-     data-total="{{ total }}">
+     data-total="{{ total }}" data-main="{{ book.chapters | rejectattr('slug','in',['preface','intro','afterword','answers']) | map(attribute='slug') | join(',') }}">
 
   <div class="read-bar" aria-hidden="true"><i id="read-bar-fill" style="width:0%"></i></div>
 

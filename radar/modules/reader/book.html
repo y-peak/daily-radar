@@ -2,6 +2,8 @@
    主体是目录。每章是一个 <details>，展开能看到该章的小节 —— 用原生折叠，
    不引 JS；这样"手机上想找某一节"不用先进章节页再翻。 #}
 
+{% set parts = book.chapters | rejectattr("slug","in",["preface","intro","afterword","answers"]) | list %}
+{% set count_label = ("正文 " ~ (parts | length) ~ " 章 · 附加 " ~ (book.count - (parts | length)) ~ " 篇") if (parts|length) < book.count else (book.count ~ " 篇") %}
 <div class="book-hero {{ book.get('accent', 'blue') }}">
   <a class="crumb" href="/reader/">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
@@ -11,7 +13,7 @@
   <p class="book-sub">{{ book.get('subtitle', '') }}</p>
   <p class="book-sum">{{ book.get('summary', '') }}</p>
   <div class="book-facts">
-    <span><b>{{ book.count }}</b> 章</span>
+    <span><b>{{ count_label }}</b></span>
     <i class="dot"></i>
     <span>{{ book.get('chars_text', '') }}</span>
     <i class="dot"></i>
@@ -31,7 +33,7 @@
 <section class="panel">
   <div class="panel-head">
     <h2>目录</h2>
-    <span class="badge muted">{{ book.count }} 章</span>
+    <span class="badge muted">{{ count_label }}</span>
   </div>
 
   <ol class="toc">

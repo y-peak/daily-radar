@@ -64,3 +64,8 @@ cf-tunnel.log
 
 # Private book thumbnail cache (see PORTAL.md)
 radar/static/covers/
+
+# Atomic site generation
+.public.publish.lock
+.public.radar-previous/
+.radar-build-*/

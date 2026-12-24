@@ -271,7 +271,7 @@ class Reader(Module):
                 else:
                     path = source_dir / meta["file"]
                     if not path.is_file():
-                        continue
+                        raise FileNotFoundError("缺少书稿章节，已停止发布")
                     text = path.read_text(encoding="utf-8")
                     html, headings = mdbook.render(text, img_prefix=prefix)
                 prev_c = chapters_meta[idx - 1] if idx > 0 else None

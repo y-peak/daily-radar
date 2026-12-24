@@ -1,4 +1,4 @@
-// 本地选书与实践。只写独立的 growth 键，不修改阅读器或 Android 规划。
+// 本地选书、书房和笔记。只写独立的 growth 键，不修改阅读器或 Android 规划。
 (() => {
   'use strict';
   const root = document.querySelector('#peak-app, #growth-shelf');
@@ -47,10 +47,14 @@
       return false;
     }
   }
-  let ctx, state, records, current, picked, done, exercise, rotate = false;
+  let ctx, state, records, current, picked, done, rotate = false;
   function selections() {
     if(window.peakSelections)return window.peakSelections();
-    try{return JSON.parse(localStorage.getItem('library.picks'))||{chosen:[],ready:[]}}catch{return {chosen:[],ready:[]}}
+    try{
+      const info=JSON.parse(localStorage.getItem('library.picks'));
+      if(Array.isArray(info?.chosen)&&Array.isArray(info?.ready))return info;
+    }catch{}
+    return {chosen:[],ready:[]};
   }
   const readingKey='radar.reading.v1';
   let progress={};
@@ -65,7 +69,7 @@
       if(row.acquired)acquired.set(row.title,row);
       imports.set(row.title,imports.has(row.title)?null:row.slug);
     }
-    books=catalog.map(b=>imports.get(b.title)?{...b,slug:imports.get(b.title),imported:true}:b);
+    books=catalog.map(b=>!b.slug&&imports.get(b.title)?{...b,slug:imports.get(b.title),imported:true}:b);
     for(const [title,slug] of imports){
       if(!slug||find(title))continue;
       books.push({title,slug,imported:true,author:acquired.get(title)?.author||'个人导入',topic:'我的藏书',
@@ -83,6 +87,8 @@
     catch { progress={}; }
     const info=selections();
     for(const b of books){
+      const edition=state.editions?.[b.slug];
+      if(edition&&edition.title===b.title)records[b.title]={...records[b.title],...edition};
       const record=records[b.title];
       if(record?.status && record.status!=='待获取')continue;
       const {slug,ready}=readState(b,info);
@@ -94,7 +100,11 @@
     current = state.weeks?.[ctx.week] || {};
     picked = find(current.title);
     done = books.filter(b => records[b.title]?.finished?.startsWith(ctx.month));
-    exercise = picked?.task || prompts[ctx.seed % prompts.length][2];
+    for(const record of Object.values(state.editions||{})){
+      if(record.finished?.startsWith(ctx.month)&&!done.some(b=>b.slug?b.slug===record.slug:b.title===record.title)){
+        done.push(record);
+      }
+    }
   }
   const busy=new Set();
   function weRead(b,failed) {
@@ -116,7 +126,7 @@
     const {slug,ready}=readState(b);
     const pending=slug&&info.chosen.includes(slug)&&!ready;
     const msg=busy.has(b.title)?'正在查找并下载…':info.errors?.[slug]||
-      (pending?'已提交，等待 Mac 联网处理。打开书房可查看结果。':
+      (pending?'已提交，等待 Mac 联网处理。每 30 分钟检查一次，查看「我的 → 后台状态」。':
       !ready&&external?.error?'本站未下载。'+(last.message||external.error):
       ready&&b.imported?'已加入书房，可以直接阅读。':ready&&external?.slug&&!last.available?'已找到你导入的版本，可直接阅读。':last.message||'');
     const open=ready?'<a class="source" href="/reader/'+esc(slug)+'/">读全文 →</a>':'';
@@ -173,28 +183,29 @@
   function home(resume) {
     refresh();
     const [topic, question] = prompts[new Date(ctx.today).getUTCDay()];
-    return '<div class="lineup"><h1>我的成长</h1>'+goal()+'</div>'+hero()+
-      '<div class="split"><section><div class="heading lineup"><h2>阅读</h2><a href="/reader/">我的书房 →</a></div>'+
-      (picked&&!resume?'<a class="bookbit home-book" href="/#choose">'+peakCover(picked.title,picked.imported)+'<span class="grow"><small>本周选读</small><strong>'+esc(picked.title)+'</strong>'+esc(readState(picked).status)+'</span>→</a>':'')+
-      (resume || (!picked?'<a class="bookbit home-book" href="/reader/"><span class="book-pair">'+peakCover('深入理解 AI Infra')+peakCover('深入理解 AI Agent')+'</span><span class="grow"><small>站内书架</small><strong>打开我的藏书</strong>选一本开始阅读</span>→</a>':''))+
-      '</section><section><div class="heading lineup"><h2>今日一问</h2><small>'+topic+'</small></div>'+
-      '<div class="sheet inset"><h3>'+question+'</h3>'+note('day.'+ctx.today,'写下今天的想法')+'</div></section></div>'+
-      '<div class="heading lineup"><h2>本周实践</h2><a href="/#practice">去记录 →</a></div>'+
-      '<a class="sheet inset bookbit" href="/#practice">'+exercise+'</a>';
+    const weekly='<a class="weekly-link cta" href="/#choose"><span>每周选书</span><strong>'+
+      (picked?esc(picked.title):current.skip?'这周按自己的节奏读':'这周想读点什么？')+'</strong><span>→</span></a>';
+    return '<div class="lineup"><h1>我的成长</h1>'+goal()+'</div>'+
+      (resume?resume+weekly:hero())+
+      '<div class="heading lineup"><h2>今日一问</h2><small>'+topic+'</small></div>'+
+      '<div class="sheet inset"><h3>'+question+'</h3>'+note('day.'+ctx.today,'写下今天的想法')+'</div>'+
+      '<div class="heading lineup"><a href="/reader/">我的书房 →</a><a href="/#notes">查看笔记 →</a></div>';
   }
   function note(id,label) {
     return '<textarea rows="2" data-note="'+esc(id)+'" aria-label="'+label+'" placeholder="'+label+' · 本机自动保存">'+esc(state.notes?.[id])+'</textarea>';
   }
-  function practice() {
+  function notebook() {
     refresh();
-    const history = Object.entries(state.notes || {}).filter(([id,v])=>v.trim() && id!=='week.'+ctx.week)
-      .sort(([a],[b])=>b.slice(5).localeCompare(a.slice(5)));
-    return '<div class="lineup"><h1>实践</h1><small>仅保存在此设备</small></div>'+
-      '<div class="sheet inset stack"><small>'+ctx.week+' 起 · '+(picked?esc(picked.title):'本周练习')+'</small><h2>'+exercise+'</h2>'+
-      note('week.'+ctx.week,'记录尝试、反馈和下一步')+'</div>'+
-      '<h2 class="heading">想法与复盘</h2><div class="sheet inset">'+(history.map(([id,v])=>
-        '<details><summary>'+esc(id.slice(5))+' · '+(id.startsWith('day')?'今日一问':id.startsWith('book')?'读书笔记':id.startsWith('month')?'月度复盘':'本周实践')+'</summary>'+
-        '<p class="entry">'+esc(v)+'</p></details>').join('')||'<small>写过的每日想法、读书笔记和往期实践会留在这里。</small>')+'</div>';
+    const history=Object.entries(state.notes||{}).filter(([,v])=>typeof v==='string'&&v.trim()).reverse();
+    const chapters=PeakReading.chapterNotes();
+    const list=chapters.map(n=>'<details><summary>'+esc(n.name)+' · '+esc(n.title)+'</summary>'+
+      '<p class="entry">'+esc(n.text)+'</p><a class="source" href="/reader/'+n.book+'/'+n.chapter+'.html#chapter-notes">回到本章 →</a></details>');
+    for(const [id,text] of history){
+      const label=id.startsWith('day.')?'今日一问':id.startsWith('book.')?'读书笔记':id.startsWith('month.')?'月度复盘':'历史记录';
+      list.push('<details><summary>'+esc(id.slice(id.indexOf('.')+1))+' · '+label+'</summary><p class="entry">'+esc(text)+'</p></details>');
+    }
+    return '<div class="lineup"><h1>我的笔记</h1><a href="#mine">返回我的</a></div>'+
+      '<div class="sheet inset stack">'+(list.join('')||'<p>章节笔记、陪读中保存的回答和每日想法会收在这里。</p>')+'</div>';
   }
   const action = (op, label, b, cls='') => '<button class="'+cls+'" data-growth="'+op+'" data-title="'+esc(b?.title)+'">'+label+'</button>';
   function readState(b,info=selections()) {
@@ -203,7 +214,7 @@
     const we=window.peakWeRead?.items?.[b.title];
     const status=ready?'站内可读':info.errors?.[slug]?'下载未完成':info.chosen.includes(slug)?'等待下载':
       Number.isInteger(we?.progress)?'微信读书 · 已读 '+we.progress+'%':
-      info.external?.[b.title]?'站外在读 · 未下载':slug?'按需下载':state.downloads?.[b.title]?.retry?'待获取':'全文待查';
+      info.external?.[b.title]?'站外在读 · 未下载':slug?'按需下载':state.downloads?.[b.title]?.retry?'待获取':'需核对版本';
     return {slug,ready,status};
   }
   function loadReading(slug){
@@ -217,8 +228,11 @@
     const direct=saved&&ready&&/^(?:local-[0-9a-f]{20}|pg-\d{5}|ai-(?:agent|infra))$/.test(slug);
     const last=direct&&loadReading(slug);
     const href=direct?'/reader/'+slug+'/'+(last?last+'.html':''):'';
+    const current=last&&progress[slug];
+    const pct=current?.pos?.[last]?.p;
+    const recent=current?.lastTitle?'<small>'+esc(current.lastTitle)+(Number.isFinite(pct)?' · '+Math.round(pct)+'%':'')+'</small>':'';
     const cover=peakCover(b.title,b.imported)+'<span class="volume-text">'+
-      (detail||'<small>'+esc(b.topic)+'</small>')+'<strong>'+key+'</strong><small>'+esc(b.author)+'</small>'+
+      (detail||'<small>'+esc(b.topic)+'</small>')+'<strong>'+key+'</strong><small>'+esc(b.author)+'</small>'+recent+
       '<span class="book-access">'+(direct?(last?'继续阅读 →':'打开目录 →'):esc(access))+'</span></span>';
     const title='<summary>'+(direct?'<a class="volume-open" href="'+href+'">'+cover+'</a>':cover)+
       (direct?'<span class="volume-manage">管理</span>':'')+'<i class="volume-chevron" aria-hidden="true"></i></summary>';
@@ -230,7 +244,7 @@
         '<details data-note-panel><summary>读书笔记'+(state.notes?.['book.'+b.title]?' · 已记录':'')+'</summary>'+
         note('book.'+b.title,'哪个观点改变了你的想法？')+'</details>'))+
       (saved?source(b):'')+'</div>';
-    const picks=candidate&&b!==picked?'<div class="actions decisions">'+action('pick',picked?'换成这本':'本周读它',b,'primary-pick')+
+    const picks=candidate&&b!==picked?'<div class="actions decisions">'+action('pick',picked?'改选并获取':ready?'本周读它':'选读并尝试下载',b,'primary-pick')+
       (rec.status?'<small>'+rec.status+'</small>':action('later','想读',b))+action('hide','不感兴趣',b)+'</div>':'';
     const outside=!saved&&(!candidate||ready||location.hash==='#pick/full'||state.downloads?.[b.title]);
     return '<article class="volume"><details data-volume="'+key+'" '+(saved||candidate?'':'open')+'>'+title+body+
@@ -351,7 +365,7 @@
       return card(b,true,detail,reason);
     });
     return intro+'<div class="lineup heading"><h2>'+(available?'可下载书目':topic||goal[0])+'</h2><a class="source" href="/#choose">换个方向</a></div>'+
-      '<p>点书名看导读，选「本周读它」后尝试下载。</p>'+
+      '<p>点书名看导读。选定一本才尝试下载，「想读」只收藏。</p>'+
       (picked?'<p>改选后，《'+esc(picked.title)+'》仍留在书房。</p>':'')+
       (list?advisor(list):'')+
       '<div class="picks">'+(cards.join('')||'<p>这个方向暂时没有新候选，可到书房调整阅读状态。</p>')+'</div>'+
@@ -359,10 +373,18 @@
   }
   function library() {
     refresh();
-    const saved=books.filter(b=>records[b.title]);
+    const saved=books.filter(b=>records[b.title]).sort((a,b)=>(progress[b.slug]?.at||0)-(progress[a.slug]?.at||0));
+    const shown=new Set(saved.map(b=>readState(b).slug).filter(Boolean));
+    for(const card of document.querySelectorAll('.owned [data-book]')){
+      card.classList.toggle('shelf-duplicate',shown.has(card.dataset.book));
+    }
+    const owned=document.querySelector('.owned');
+    if(owned)owned.hidden=![...owned.querySelectorAll('[data-book]')].some(el=>!el.hidden&&!shown.has(el.dataset.book));
     const header=document.getElementById('shelf-title');
     header.innerHTML='<h1>我的书房</h1>'+goal();
     const resume=document.getElementById('resume');
+    const lastSlug=document.getElementById('resume-link')?.pathname.split('/')[2];
+    resume.classList.toggle('shelf-duplicate',shown.has(lastSlug));
     if(!resume.hidden&&!resume.querySelector('.jacket')){
       const link=document.getElementById('resume-link');
       link.insertAdjacentHTML('afterbegin',peakCover(document.getElementById('resume-book').textContent,link.pathname.includes('/local-')));
@@ -398,7 +420,9 @@
   function status(data,b,value) {
     data.books ||= {};
     const old = data.books[b.title];
-    data.books[b.title] = {...old,status:value, finished:value==='读完' ? old?.finished || ctx.today : null};
+    const slug=readState(b).slug;
+    if(slug&&data.editions?.[slug])delete data.editions[slug];
+    data.books[b.title] = {...old,slug,status:value, finished:value==='读完' ? old?.finished || ctx.today : null};
     if (value==='不感兴趣' && data.weeks?.[ctx.week]?.title===b.title) delete data.weeks[ctx.week];
   }
   root.addEventListener('input',e=>{
@@ -457,7 +481,7 @@
   if (shelf) {
     library();
     window.addEventListener('pageshow', e=>{if (e.persisted) library();});
-    window.addEventListener('storage',e=>{if (!e.key||e.key===key||e.key===readingKey) library();});
+    window.addEventListener('storage',e=>{if ((!e.key||e.key===key||e.key===readingKey)&&!root.querySelector('textarea:focus')) library();});
   }
   window.addEventListener('books-changed',()=>{
     const info=window.peakSelections?.();
@@ -475,5 +499,5 @@
     }
     if(!root.querySelector('textarea:focus,.advice[open]')&&(shelf||location.hash==='#choose'||location.hash.startsWith('#pick/')))redraw();
   });
-  window.peakGrowth = {home, choose, practice, period};
+  window.peakGrowth = {home, choose, notebook, period};
 })();

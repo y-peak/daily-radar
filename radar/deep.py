@@ -35,6 +35,8 @@ def generate(llm,user,thinking=False):
     options=(dict(thinking={'type':'enabled'},reasoning_effort='high',max_tokens=THINK_OUTPUT)
              if thinking else dict(thinking={'type':'disabled'},temperature=0.2,max_tokens=OUTPUT))
     system=THINK_SYSTEM if thinking else SYSTEM
+    if thinking and '"scope": "body"' in user:
+        system+='不要用半角尖括号或箭头符号，不写安装命令或 URL。每个字段都要有中文。'
     result=llm._post(dict(model=d.MODEL,messages=[dict(role='system',content=system),dict(role='user',content=user)],
                           response_format={'type':'json_object'},stream=False,**options))
     choice=result['choices'][0]
@@ -43,8 +45,9 @@ def generate(llm,user,thinking=False):
         raise ValueError()
     fields=FIELDS+('tradeoff',) if thinking else FIELDS
     text={k:obj[k].strip() for k in fields}
-    if any(not re.search('[一-龥]',v) or len(v)>450 or re.search(r'https?://|[<>]|\b(?:curl|sudo|npx)\b',v,re.I) for v in text.values()):
-        raise ValueError()
+    for k,v in text.items():
+        if not re.search('[一-龥]',v) or len(v)>450 or re.search(r'https?://|[<>]|\b(?:curl|sudo|npx)\b',v,re.I):
+            raise ValueError('invalid '+k)
     if thinking:
         text['thinking']='high'
     use=result['usage']
@@ -65,6 +68,10 @@ def prepare(snapshot,payload):
                       and not a.get('previous') and (evidence.get('doc') or evidence.get('files')))
         info=dict(name=r['name'],kind=a['kind'],description=r.get('desc','')[:400],
                   **{k:a.get(k) for k in ('summary','example','needs','rev','ref')},**evidence)
+        if evidence.get('scope')=='body':
+            info['证据口径']=('body.calls 为函数体内的行号和标识符，ast 表示语法解析，lexical 仅为括号范围内的词法线索。'
+                            'control 为观察到的控制结构。不要推断运行顺序或实测结果。请在 design 引用文件、函数、行号，'
+                            '用一个真实的输入场景说明设计和证据边界。')
         user=d.prompts.wrap_untrusted(json.dumps(info,ensure_ascii=False))
         # Keep legacy keys for normal reads. A promotion must never reuse a non-thinking answer.
         system='high:'+THINK_SYSTEM if thinking else SYSTEM
@@ -117,7 +124,9 @@ def main():
             for (key,_,ceiling,_),job in zip(batch,jobs):
                 try:
                     item,inp,out=job.result()
-                except Exception:
+                except Exception as error:
+                    # Never log the model output, request or source text.
+                    print('Generation failed',type(error).__name__,flush=True)
                     failed+=1
                     continue
                 usage['reserved']+=inp*2+out*8-ceiling
@@ -137,7 +146,11 @@ def main():
         for url,key,_,files,_ in queue:
             if key in cache and url in latest['insights']:
                 refs=[dict(path=f['path'],line=f['symbols'][0]['line']) for f in files]
-                latest['insights'][url]['deep']=dict(cache[key],files=refs)
+                structured=payload['rows'][url].get('scope')=='body'
+                if structured:
+                    refs=[dict(path=f['path'],line=f['symbols'][0]['line'],label=f['symbols'][0]['name'])
+                          for f in files if f['symbols'] and f['symbols'][0].get('body')]
+                latest['insights'][url]['deep']=dict(cache[key],files=refs,structure=structured)
         from radar.source_notes import apply
         apply(latest)
         print('Detailed',sum('deep' in a for a in latest['insights'].values()))

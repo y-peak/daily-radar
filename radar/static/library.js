@@ -27,17 +27,26 @@ const tool=node('section','','lib-box'+(reader?' lib-reading':''));
 const notice=node('small','','lib-status');
 notice.setAttribute('role','status');
 const selections='library.picks';
-window.peakSelections=()=>get(selections,{chosen:[],ready:[]});
+function validPicks(info){
+ return Array.isArray(info?.chosen)&&Array.isArray(info?.ready);
+}
+window.peakSelections=()=>{
+ const info=get(selections);
+ return validPicks(info)?info:{chosen:[],ready:[]};
+};
 function showChosen(info){
  for(const card of document.querySelectorAll('[data-optional]')){
   card.hidden=!info.ready.includes(card.dataset.book);
  }
+ const owned=$('.owned');
+ if(owned)owned.hidden=!owned.querySelector('[data-book]:not([hidden]):not(.shelf-duplicate)');
 }
 window.peakMatch=async title=>{
  await api('-weread',{title});
  remember(await api('-picks'));
 };
 function remember(info){
+ if(!validPicks(info))return;
  const changed=JSON.stringify(window.peakWeRead)!==JSON.stringify(info.weread);
  window.peakWeRead=info.weread;
  delete info.weread;
@@ -58,10 +67,11 @@ async function download(id){
  downloading.add(id);
  const status=slug?notice:node('div','','lib-toast');
  if(!slug){document.body.append(status);status.setAttribute('role','status')}
- status.textContent='正在准备离线阅读…';
+ status.textContent=id.startsWith('pg-')?'正在确认站内正文…':'正在准备离线阅读…';
  try{
   if(id.startsWith('pg-')){
-   const info=await api('-picks',{slug:id});
+   const selected=window.peakSelections();
+   const info=await api('-picks',selected.chosen.includes(id)?undefined:{slug:id});
    remember(info);
    if(!info.ready.includes(id)){
     status.textContent=info.errors?.[id]||'已提交这本书，等待 Mac 在线处理。';
@@ -167,11 +177,17 @@ function setupSearch(){
    orders.append(line);
   }
   if(active.length){
-   orders.append(node('small','Mac 联网且外接盘已连接时，每 2 分钟检查一次。'));
+   const tip=node('small','Mac 每 2 分钟检查一次。');
+   orders.append(tip);
+   if(active.some(([,j])=>j.pending)){
+    api('-jobs').then(({fetch})=>{tip.textContent='Mac 每 2 分钟检查一次 · '+PeakReading.jobText(fetch)})
+     .catch(()=>{tip.textContent='暂时无法确认 Mac 状态，订单仍保留。'});
+   }
    for(const [key,j] of active){
     const line=node('div','','order-line'),slot=node('div');
     const title=node('span',j.title+' · '+j.source);
     if(j.error)title.append(node('small',j.error));
+    else if(j.queued)title.append(node('small','已等待 '+Math.max(0,Math.floor((Date.now()/1000-j.queued)/60))+' 分钟'));
     action(key,slot);
     line.append(title,slot);
     orders.append(line);

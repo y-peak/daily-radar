@@ -13,14 +13,14 @@ SOCKET=Path('data/reader-index/query.sock')
 def query(question, editions):
     try:
         with socket.socket(socket.AF_UNIX) as sock:
-            sock.settimeout(1.5)
+            sock.settimeout(6)  # the local embedding worker may need a cold start
             sock.connect(str(SOCKET))
             sock.sendall(json.dumps([question[:600],editions]).encode()+b'\n')
             with sock.makefile('rb') as f:
                 data=json.loads(f.readline(16384))
             return {slug:{int(i):float(v) for i,v in data.get(slug,[])
                           if type(i) is int and type(v) in (float,int) and 0<=v<=1}
-                    for slug in editions}
+                    for slug in editions if slug in data}
     except (OSError,TypeError,ValueError,AttributeError):
         return {}
 
@@ -34,6 +34,7 @@ def serve():
         server.listen(3)
         try:
             while True:
+                os.utime(SOCKET,follow_symlinks=False)
                 ready=select.select([server,sys.stdin.buffer],[],[],60)[0]
                 if sys.stdin.buffer in ready:
                     return

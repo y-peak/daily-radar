@@ -29,7 +29,7 @@ def environment():
     env=plistlib.loads((Path.home()/'Library/LaunchAgents/com.ypeak.radar.plist').read_bytes())['EnvironmentVariables']
     info=plistlib.loads(subprocess.check_output(['/usr/sbin/diskutil','info','-plist',str(BASE)]))
     if not BASE.is_mount() or env['PEAK_VOLUME_ID']!=info.get('VolumeUUID') or STORE.resolve()!=STORE:
-        raise SystemExit('等待指定外接盘')
+        raise SystemExit(76)
     STORE.mkdir(mode=0o700,exist_ok=True)
     return env
 
@@ -127,11 +127,16 @@ if __name__=='__main__':
     sys.path.insert(0,str(BRAIN))
     from bm_entry import worker, MODEL
     if sys.argv[1:]==['--serve']:
+        # Warm the isolated local model before taking requests. No book/user text.
+        try:
+            worker.encode(['检索章节'])
+        except Exception as exc:
+            print('预热未完成',type(exc).__name__,file=sys.stderr)
         bridge(env,worker,MODEL)
     else:
         with (STORE/'.vectors.lock').open('a') as lock:
             try:
                 fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             except BlockingIOError:
-                raise SystemExit(0)
+                raise SystemExit(75)
             sync(client(env),worker,MODEL)

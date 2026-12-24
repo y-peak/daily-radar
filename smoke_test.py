@@ -540,11 +540,11 @@ else:
         for needle in ('id="pull-indicator"', 'id="share-btn"', 'id="peak-nav"',
                        'data-tab="today" href="/" class="selected"', 'id="install-banner"'):
             check(f"base 含 {needle}", (lambda n: (lambda: has(n, home)))(needle))
-        check("底栏含五个主要入口且顺序正确", lambda: eq(
+        check("底栏含四个主要入口且顺序正确", lambda: eq(
             re.findall(r'<a data-tab="([^"]+)"', home),
-            ["today", "discover", "reader", "practice", "mine"]))
+            ["today", "discover", "reader", "mine"]))
         check("底栏用可访问的 SVG 导航", lambda: eq(
-            home.split('<nav id="peak-nav"', 1)[1].split('</nav>')[0].count('<svg '), 5))
+            home.split('<nav id="peak-nav"', 1)[1].split('</nav>')[0].count('<svg '), 4))
         check("无脚本时仍可访问启用模块", lambda: eq(
             all(f"/{n}/" in home for n in found if cfg.module_cfg(n).get("enabled", True)), True))
         # 安装横幅只在首页出（active=None 时），模块页不该出现
@@ -3507,9 +3507,9 @@ try:
     check("⭐ config 含 unclassified_limit（未归类必须有个小上限）",
           lambda: eq(cfg.module_cfg("news").get("unclassified_limit"), 8))
     if HAVE_JINJA:
-        check("新闻页选中发现", lambda: has('data-tab="discover" href="/#discover" class="selected"',
+        check("财经快讯选中我的", lambda: has('data-tab="mine" href="/#mine" class="selected"',
               _np20.read_text(encoding="utf-8")))
-        check("发现中保留新闻入口", lambda: has('href="/news/"',
+        check("自选市场中保留快讯入口", lambda: has("menuRow('chart','/news/','财经快讯')",
               (_d20 / "public/static/peak.js").read_text(encoding="utf-8")))
     check("store 给 news 算首页 hero",
           lambda: has('elif name == "news"',

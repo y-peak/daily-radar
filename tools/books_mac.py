@@ -177,38 +177,6 @@ def prepare(root, dest, chosen=(), imports=True):
             print('导入失败，请检查格式、文字层、加密或大小',flush=True)
 
 
-REBUILD = """
-set -euo pipefail
-umask 077
-base=$PWD
-stage=$(mktemp -d .reader-build.XXXXXXXX)
-trap 'rm -rf -- "$stage"' EXIT
-cp -a radar config.json data "$stage/"
-(
-    cd "$stage"
-    "$base/.venv/bin/python" -m radar run reader
-    test -s public/reader/ai-agent/ch02.html
-    for book in data/library/*.json; do
-        name=$(basename "$book" .json)
-        test -s "public/reader/$name/index.html"
-        test -s "public/reader/$name/part-001.html"
-    done
-)
-day=$(date +%F)
-for file in "$day.json" "$day.md" "raw/$day.json"; do
-    mv "$stage/data/reader/$file" "data/reader/$file"
-done
-for dir in "$stage"/public/reader/local-*/ "$stage"/public/reader/pg-*/; do
-    test -d "$dir" || continue
-    name=$(basename "$dir")
-    if ! test -d "public/reader/$name"; then mv "$dir" "public/reader/$name"; fi
-done
-mv "$stage/public/reader/$day.html" "public/reader/$day.html"
-mv "$stage/public/reader/index.html" public/reader/index.html
-mv "$stage/data/index.json" data/index.json
-"""
-
-
 def client(env):
     ssh=['/usr/bin/ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
          '-o','IdentitiesOnly=yes','-o','ConnectTimeout=12','-i',env['PEAK_SSH_KEY'],env['PEAK_TARGET']]
@@ -227,7 +195,7 @@ def publish(cache, remote, chosen=()):
         # The first installation can have already published the staged books.
         check=' && '.join('grep -q "/reader/'+s+'/" public/reader/index.html' for s in fresh)
         # Never let a new book rebuild the live public tree in place.
-        remote('('+check+' || bash -se) && '+check,REBUILD.encode())
+        remote('('+check+' || .venv/bin/python -m radar run reader) && '+check)
         atomic(published,'\n'.join(sorted(prev|fresh)).encode())
     return fresh
 
@@ -273,7 +241,7 @@ def main():
     info=plistlib.loads(subprocess.check_output(['/usr/sbin/diskutil','info','-plist',str(BASE)]))
     if (not BASE.is_mount() or env['PEAK_VOLUME_ID']!=info.get('VolumeUUID')
             or ROOT.resolve()!=ROOT or (ROOT/'.library').is_symlink()):
-        raise SystemExit('等待指定外接盘')
+        raise SystemExit(76)
     ROOT.mkdir(exist_ok=True)
     cache=ROOT/'.library'
     with (ROOT/'.books.lock').open('a') as lock:
@@ -281,7 +249,7 @@ def main():
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
             if args.fetch:
-                return  # Next poll will pick up the queue.
+                raise SystemExit(75)  # Next poll will pick up the queue.
             raise
         if args.catalog or args.fetch:
             import book_sources
@@ -312,6 +280,8 @@ def main():
             import weread_mac
             if weread_mac.KEY.exists():
                 weread_mac.sync(client(env))
+            if pending:
+                raise SystemExit(1)
 
 
 if __name__=='__main__':

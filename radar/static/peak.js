@@ -12,10 +12,12 @@ if(reader){
  let size=read('peak.size',17);
  function resize(by){size=Math.min(27,Math.max(14,size+by));reader.style.setProperty('--readsize',size+'px');write('peak.size',size)}
  resize(0);$('#smaller').onclick=()=>resize(-1);$('#larger').onclick=()=>resize(1);
+ const notes=t.querySelector('details');notes.id='chapter-notes';
+ if(location.hash==='#chapter-notes'){notes.open=true;requestAnimationFrame(()=>notes.scrollIntoView())}
  const area=t.querySelector('textarea');area.value=read(key,'');area.oninput=()=>write(key,area.value);
 
 }
-const app=$('#peak-app');if(!app)return;
+const app=$('#peak-app');if(!app){versionSummary();return}
 let tab='github',span='weekly',q='',data={boards:{}},brief={},saved=read('peak.saved',{}),funds=read('peak.funds',[]),items=[],page=0;
 const fmt=n=>Number(n).toLocaleString('en-US'),link=(url,title)=>'<a class="ext" href="'+esc(url)+'">'+esc(title)+' ↗</a>';
 const heading=(t,u,l)=>'<div class="lineup heading"><h2>'+t+'</h2><a href="'+u+'">'+l+' →</a></div>';
@@ -41,6 +43,12 @@ function connect(){
 function mark(r){
  return '<button class="mark '+(saved[r.url]?'on':'')+'" data-idx="'+(items.push(r)-1)+'" aria-label="收藏 '+esc(r.name)+'" aria-pressed="'+!!saved[r.url]+'"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></button>';
 }
+function evidence(a){
+ const d=a.deep;
+ if(d?.review)return '已核对源码片段';
+ if(d?.files?.length)return d.structure?'源码结构分析':'源码索引解读';
+ return docLabels[a.kind]||'公开资料';
+}
 function row(r,i){
  const type=category(r), sk=type==='skills', mcp=type==='mcp', a=insight(r);
  const metric=mcp?'MCP · '+(r.modes||[]).join(' / '):(tab==='picks'?(sk?'Skill · ':'项目 · '):'')+(sk?'安装 ':'★ +')+fmt(r.n);
@@ -52,7 +60,7 @@ function row(r,i){
     '<button type="button" class="tool-entry" data-read="'+idx+'" aria-haspopup="dialog">'+
     '<strong>'+esc(r.name)+'</strong><span class="purpose">'+esc(summary(r))+'</span>'+
     (tab==='picks'?'<span class="picked-example">'+esc(a.example)+'</span>':'')+
-    '<span class="tool-tail"><small>'+esc(tag)+(r.state==='saved'?' · 已归档':'')+'</small>'+
+    '<span class="tool-tail"><small>'+esc(tag)+' · '+esc(evidence(a))+'</small>'+
     '<span>'+(a.deep?'阅读详解':'查看资料')+' →</span></span></button></article>';
 }
 const report=document.createElement('dialog');
@@ -64,28 +72,28 @@ function openReport(r,push=true){
  const a=insight(r), d=a.deep||{}, type=category(r), mcp=type==='mcp', sk=type==='skills';
  const related=Array.from(connections.get(r.repo?.toLowerCase())?.values()||[]).filter(x=>x.url!==r.url);
  const kind=mcp?'MCP':sk?'Skill':'开源项目';
- const label=d.review?'源码选读':d.files?.length?'源码索引解读':docLabels[a.kind]||'公开资料';
+ const label=evidence(a);
  const section=(title,value)=>value?'<section><h3>'+title+'</h3><p>'+esc(value)+'</p></section>':'';
  const files=(d.files||[]).map(f=>safeSource('https://github.com/'+r.repo+'/blob/'+a.rev+'/'+f.path+'#L'+f.line,
     (f.label?f.label+' · ':'')+f.path.split('/').pop()+':'+f.line)).join('');
  const source=a.guide||a.ref;
- const action=trials[r.url]?'<a href="#practice">已加入实践 →</a>':'<button data-add>＋ 加入实践</button>';
+ const action='<button data-add aria-pressed="'+!!saved[r.url]+'">'+(saved[r.url]?'已收藏':'收藏')+'</button>';
  currentTool=r;
  report.innerHTML='<header><button data-back autofocus>‹ 返回</button><span>'+kind+'详解</span>'+action+'</header>'+
   '<main><div class="report-lead"><small>'+esc(a.group||kind)+'　/　'+esc(label)+(d.thinking==='high'?' · 深度思考':'')+'</small>'+
   '<h2 id="report-title">'+esc(r.name)+'</h2><p>'+esc(summary(r))+'</p></div>'+
   (a.deep?'':'<p class="report-note">这条目前只有简要资料，尚未生成详解。</p>')+
-  section('解决什么问题',d.problem)+section('适合谁',d.audience)+
-  section('一次完整的使用场景',d.workflow||a.example||daily(r)?.ai_detail)+
+  section('适合谁',d.audience)+section('使用条件',a.needs||daily(r)?.ai_usage)+
+  section('第一步怎么试',a.example)+section('解决什么问题',d.problem)+
+  section('一次完整的使用场景',d.workflow||daily(r)?.ai_detail)+
   section(d.review?'源码里的关键设计':d.files?.length?'从源码结构看实现':sk?'技能如何组织任务':'工作方式',d.design)+
   (files?'<div class="report-files"><b>对应代码 · '+esc(a.rev?.slice(0,8))+'</b>'+files+'</div>':'')+
   section('什么时候值得用',d.tradeoff)+
-  section('做独立产品可以借鉴什么',d.lesson)+section('使用前要知道',d.limits||a.needs||daily(r)?.ai_usage)+
-  (!d.review&&d.limits&&a.needs?section('使用条件',a.needs):'')+
+  section('做独立产品可以借鉴什么',d.lesson)+section('使用前要知道',d.limits)+
   '<section class="report-sources"><h3>资料与出处</h3><small>'+esc(docLabels[a.kind]||'公开资料')+
   (d.review?' · 已核对所列代码片段':d.model?' · DeepSeek Flash 解读':'')+
   (d.thinking==='high'?(d.review?' · 选型建议由 DeepSeek Flash 深度思考生成':' · 高强度思考'):'')+
-  (d.files?.length&&!d.review?' · 静态抽取文件与函数标识':'')+
+  (d.structure?' · 本地静态提取函数范围、调用标识及控制结构，词法线索需复核':d.files?.length&&!d.review?' · 静态抽取文件与函数标识':'')+
   (a.rev?' · 归档 '+esc(a.rev.slice(0,8)):'')+(mcp?' · v'+esc(r.version):'')+
   (d.at?' · '+esc(d.at.slice(0,10)):'')+(a.previous||r.previous?' · 沿用上次资料':'')+
   '。未运行验证。</small>'+safeSource(r.url,mcp?'注册记录':sk?'技能原文':'项目主页')+
@@ -113,9 +121,11 @@ report.onclick=e=>{
  const add=e.target.closest('[data-add]');
  if(add&&currentTool){
    const r=currentTool;
-   trials[r.url]={url:r.url,name:r.name,task:insight(r).example||summary(r)};
-   if(!write('peak.trials.v1',trials)){delete trials[r.url];return}
-   add.outerHTML='<a href="#practice">已加入实践 →</a>';
+   toggleSaved(r);
+   add.textContent=saved[r.url]?'已收藏':'收藏';
+   add.setAttribute('aria-pressed',!!saved[r.url]);
+   if(page==='mine')mine();
+   else if(page==='discover')list();
  }
 };
 window.addEventListener('popstate',e=>{
@@ -123,9 +133,18 @@ window.addEventListener('popstate',e=>{
  const r=e.state?.tool&&items.find(x=>x.url===e.state.tool);
  if(r)openReport(r,false);
 });
+function toggleSaved(r){
+ if(saved[r.url])delete saved[r.url];
+ else saved[r.url]={...r,insight:insight(r)};
+ if(!write('peak.saved',saved)){saved=read('peak.saved',{});return}
+ RadarUpdates.toast(saved[r.url]?'已加入「我的收藏」':'已取消收藏',1400);
+}
 const rows=a=>'<div class="sheet">'+(a.length?a.map(row).join(''):'<div class="emptyx">暂无记录</div>')+'</div>';
 function book(){
- const last=Object.entries(read('radar.reading.v1')).filter(([,b])=>b.last).sort((a,b)=>b[1].at-a[1].at)[0];
+ const records=read('peak.growth.v1').books||{};
+ const last=Object.entries(read('radar.reading.v1')).filter(([id,b])=>
+   b?.last&&PeakReading.valid.test(id)&&PeakReading.valid.test(b.last)&&
+   !['暂时搁置','不感兴趣','读完'].includes(records[b.title]?.status)).sort((a,b)=>b[1].at-a[1].at)[0];
  if(!last)return '';
  const [slug,b]=last;
  const point=b.pos?.[b.last]?.p;
@@ -146,7 +165,40 @@ function picks(){
  }
  return result;
 }
-let rankingsLoading=true;
+let rankingsLoading=true,requested=false,limit=20,restoreY=0;
+const viewKey='peak.discovery.v2';
+let views={};
+try{views=JSON.parse(sessionStorage.getItem(viewKey))||{}}catch{}
+function saveView(){
+ if(page!=='discover')return;
+ views.tab=tab;
+ views[tab]={span,q,group,limit,y:restoreY};
+ try{sessionStorage.setItem(viewKey,JSON.stringify(views))}catch{}
+}
+function selectView(next){
+ tab=['github','skills','mcp','picks'].includes(next)?next:'github';
+ const v=views[tab]||{};
+ span=['weekly','monthly','daily'].includes(v.span)?v.span:'weekly';
+ q=typeof v.q==='string'?v.q:'';
+ group=typeof v.group==='string'?v.group:'';
+ limit=Math.min(100,Math.max(20,Number(v.limit)||20));
+ restoreY=Math.max(0,Number(v.y)||0);
+}
+let saveTimer;
+window.addEventListener('scroll',()=>{
+ if(page!=='discover'||rankingsLoading||report.open)return;
+ restoreY=scrollY;clearTimeout(saveTimer);saveTimer=setTimeout(saveView,160);
+},{passive:true});
+window.addEventListener('pagehide',saveView);
+function restoreList(){
+ if(rankingsLoading)return;
+ const y=restoreY;
+ requestAnimationFrame(()=>{if(page==='discover'&&!report.open)scrollTo({top:y,behavior:'instant'})});
+}
+function filter(){
+ limit=20;restoreY=0;saveView();list();
+}
+
 function list(){
  if(rankingsLoading&&!data.time){
    $('#list').innerHTML='<div class="sheet emptyx" role="status">正在加载榜单…</div>';
@@ -165,7 +217,8 @@ function list(){
      .join(' ').toLowerCase().includes(q.toLowerCase());
  });
  $('#list').innerHTML='<small class="rank-count">共 '+matched.length+' 项　·　'+(offline?'本机缓存 ':'')+esc(stamp||'待同步')+'</small>'+
-    (matched.length?'<div class="sheet">'+matched.map(({r,i})=>row(r,i)).join('')+'</div>':
+    (matched.length?'<div class="sheet">'+matched.slice(0,limit).map(({r,i})=>row(r,i)).join('')+'</div>'+
+     (matched.length>limit?'<button class="load-tools" data-load>再看 '+Math.min(matched.length-limit,20)+' 项 ↓</button>':''):
     '<div class="sheet emptyx">'+(all.length?'没有匹配的条目，请换个关键词或用途。':'暂无数据，请稍后刷新。')+'</div>');
 }
 function discover(){
@@ -174,7 +227,7 @@ function discover(){
    mcp?'让助手连接外部工具。来自 MCP 注册表，按选题展示，收录不代表已安装。':
    sk?'教 AI 完成具体任务的技能。按 skills.sh '+(span==='daily'?'24 小时趋势取样。':span==='weekly'?'近一周安装量排序。':'近四周安装量排序。'):
    '可研究和使用的开源项目。按 GitHub Trending 综合及分类样本的期间增星排序。';
- app.innerHTML='<div class="lineup"><h1>发现</h1><a class="source" href="/news/">新闻资讯 →</a></div>'+
+ app.innerHTML='<div class="lineup"><h1>发现</h1></div>'+
    chips('type',[['github','项目'],['skills','Skills'],['mcp','MCP'],['picks','精选']],tab)+
    '<div class="period-row">'+(mcp||tab==='picks'?'':chips('period',[['weekly','本周'],['monthly',sk?'近四周':'本月'],['daily',sk?'24 小时':'今日']],span))+
    (tab==='github'?'<a class="source" href="/github_trending/">每日深读 →</a>':'')+'</div>'+
@@ -182,15 +235,15 @@ function discover(){
    '<details class="rank-source"><summary>榜单说明</summary><p>'+intro+'</p></details>'+
    '<div id="list" class="stack"></div>';
  $('#find').value=q;
- $('#find').oninput=e=>{q=e.target.value.trim();list()};
- $('#tool-group').onchange=e=>{group=e.target.value;list()};
- list();
+ $('#find').oninput=e=>{q=e.target.value.trim();filter()};
+ $('#tool-group').onchange=e=>{group=e.target.value;filter()};
+ list();restoreList();loadRankings();
 }
 function showTrials(){
  if(!Object.keys(trials).length)return;
  const section=document.createElement('section');
- section.innerHTML='<h2 class="heading">待试工具</h2><div class="sheet">'+Object.values(trials).map((r,i)=>
-   '<div class="inset">'+safeSource(r.url,r.name)+'<p>'+esc(r.task)+'</p><button data-untry="'+i+'">移出实践</button></div>').join('')+'</div>';
+ section.innerHTML='<h2 class="heading">以前保存的工具</h2><div class="sheet">'+Object.values(trials).map((r,i)=>
+   '<div class="inset">'+safeSource(r.url,r.name)+'<p>'+esc(r.task)+'</p><button data-untry="'+i+'">移出记录</button></div>').join('')+'</div>';
  app.querySelector('.stack').after(section);
 }
 const menuPaths = {
@@ -214,6 +267,7 @@ function versionSummary(){
    const newer=o.versionCode>code;
    tab.classList.toggle('has-update',newer);
    tab.setAttribute('aria-label',newer?'我的，有新版本':'我的');
+   status?.closest('.mine-version').classList.toggle('newer',newer);
    if(status)status.textContent=newer?'可更新至 v'+(o.versionName||o.versionCode):'已是最新版本';
  }).catch(()=>{if(status)status.textContent='未能检查，点此重试'});
 }
@@ -224,17 +278,34 @@ function mine(){
  app.innerHTML='<h1>我的</h1><section class="sheet mine-card">'+
    '<a class="mine-version" href="/settings/"><img src="/static/icons/icon-192.png?v=20261221sun" alt="" width="54" height="54">'+
    '<span><strong>版本与更新'+name+'</strong><small id="mine-version" role="status">'+(native?'正在检查…':'浏览器 · 查看安卓版本')+'</small></span></a>'+
-   '</section><div class="sheet mine-menu">'+menuRow('book','/reader/','我的书房')+menuRow('note','#practice','实践与读书笔记')+
+   '</section><div class="sheet mine-menu">'+menuRow('book','/reader/','我的书房')+menuRow('note','#notes','我的笔记')+
    menuRow('chart','#funds','自选基金与市场')+(native?menuRow('bell','/settings/#set-remind','规划与通知设置'):menuRow('download','/app','下载 Android 客户端'))+
-   '</div><small class="mine-note">收藏和自选保存在这台设备，阅读记录可按书同步。</small>'+
+   '</div><details class="sheet inset job-info"><summary>后台状态</summary><div class="job-data" role="status"></div></details><small class="mine-note">收藏和自选保存在这台设备，阅读记录可按书同步。</small>'+
    heading('我的收藏 · '+Object.keys(saved).length,'#discover','去发现')+
    (Object.keys(saved).length?rows(Object.values(saved).reverse()):'<a class="sheet emptyx" href="#discover">在「发现」中点收藏图标，把想试的工具留在这里。</a>');
- if(native){
-   versionSummary();
- }
+ const jobs=app.querySelector('.job-info');
+ jobs.ontoggle=async()=>{
+   if(!jobs.open)return;
+   const body=jobs.querySelector('.job-data');
+   body.textContent='正在查询…';
+   try{
+    const result=await get('/api/reading-jobs');
+    const names={fetch:'搜书下载',books:'选书与笔记同步',query:'书内查询',vectors:'书内向量',hints:'章节提炼',deep:'榜单详解'};
+    body.replaceChildren();
+    for(const [id,label] of Object.entries(names)){
+     const job=result[id]||{}, node=document.createElement('p');
+     node.textContent=label+' · '+PeakReading.jobText(job);
+     if(job.pending)node.textContent+=' · 待处理 '+job.pending;
+     const time=document.createElement('small');
+     time.textContent=id==='query'?(job.at?'上次连接回执 '+new Date(job.at*1000).toLocaleString('zh-CN'):'未连接，仅使用全文检索'):job.success?'上次成功 '+new Date(job.success*1000).toLocaleString('zh-CN'):'暂无成功记录';
+     node.append(time);body.append(node);
+    }
+   }catch{body.textContent='暂时无法查询，收起再打开可重试。'}
+ };
+ if(native)versionSummary();
 }
 function fundPage(){
- app.innerHTML='<h1>自选基金</h1><p>按基金代码关注已公布的单位净值，无需输入金额。</p><form id="addfund" class="sheet inset"><input name="code" inputmode="numeric" required pattern="[0-9]{6}" maxlength="6" placeholder="6 位基金代码"><input name="title" required maxlength="32" placeholder="自定义名称（含份额类别）"><button class="solid">加入关注</button><small>查询时仅将代码发送给本站及东方财富。覆盖场外基金，非实时行情。</small></form><div class="stack" id="fundlist"></div>'+heading('市场跟踪','/market_flow/','市场概览')+link('/watchlist/','查看原有自选股');
+ app.innerHTML='<h1>自选基金</h1><p>按基金代码关注已公布的单位净值，无需输入金额。</p><form id="addfund" class="sheet inset"><input name="code" inputmode="numeric" required pattern="[0-9]{6}" maxlength="6" placeholder="6 位基金代码"><input name="title" required maxlength="32" placeholder="自定义名称（含份额类别）"><button class="solid">加入关注</button><small>查询时仅将代码发送给本站及东方财富。覆盖场外基金，非实时行情。</small></form><div class="stack" id="fundlist"></div>'+heading('市场跟踪','/market_flow/','市场概览')+menuRow('chart','/news/','财经快讯')+link('/watchlist/','查看原有自选股');
  $('#addfund').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target),code=f.get('code'),name=f.get('title').trim();if(!name||!/^\d{6}$/.test(code))return;funds=[{code,name},...funds.filter(a=>a.code!==code)];write('peak.funds',funds);fundPage()};
  if(!funds.length)$('#fundlist').innerHTML='<div class="sheet emptyx">尚未添加基金<p>请核对购买平台显示的代码与 A / C 等份额类别。</p></div>';
  funds.forEach(async f=>{
@@ -249,22 +320,27 @@ function fundPage(){
  });
 }
 function render(){
- items=[];page=location.hash.slice(1)||'today';if(page==='skills'||page==='mcp'){tab=page;page='discover'}else if(page==='discover')tab='github';
+ saveView();
+ items=[];page=location.hash.slice(1)||'today';
+ if(['skills','mcp','discover'].includes(page)){
+  selectView(page==='discover'?views.tab:page);page='discover';
+ }
  const picking=page==='choose'||page.startsWith('pick/');
- const active=picking?'reader':page==='funds'?'mine':page;
+ const active=picking?'reader':['funds','practice','notes'].includes(page)?'mine':page;
  document.querySelectorAll('#peak-nav a').forEach(a=>{
    a.classList.toggle('selected',a.dataset.tab===active);
    if(a.dataset.tab===active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
  });
  if(page==='discover')discover();else if(page==='mine')mine();else if(page==='funds')fundPage();else if(picking)app.innerHTML=peakGrowth.choose(page.split('/')[1]);
- else if(page==='practice'){app.innerHTML=peakGrowth.practice();showTrials()}
+ else if(page==='practice'||page==='notes'){app.innerHTML=peakGrowth.notebook();showTrials()}
  else app.innerHTML=peakGrowth.home(book());
 }
 app.onclick=e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.type||d.period){tab=d.type||tab;span=d.period||span;group='';q='';discover()}
- if(d.idx!==undefined){const r=items[+d.idx];if(saved[r.url])delete saved[r.url];else saved[r.url]={...r,insight:insight(r)};if(!write('peak.saved',saved)){saved=read('peak.saved',{});return}
-   RadarUpdates.toast(saved[r.url]?'已加入「我的收藏」':'已取消收藏',1400);
+ if(d.type){saveView();selectView(d.type);saveView();discover()}
+ if(d.period){span=d.period;group='';q='';limit=20;restoreY=0;saveView();discover()}
+ if('load' in d){limit+=20;saveView();list()}
+ if(d.idx!==undefined){const r=items[+d.idx];toggleSaved(r);
    b.classList.toggle('on',!!saved[r.url]);b.setAttribute('aria-pressed',!!saved[r.url]);if(page==='mine')mine()}
  if(d.read!==undefined)openReport(items[+d.read]);
  if(d.untry!==undefined){
@@ -274,7 +350,7 @@ app.onclick=e=>{
  if(d.remove){funds=funds.filter(f=>f.code!==d.remove);write('peak.funds',funds);fundPage()}
 };
 async function get(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error(r.status);return r.json()}
-window.addEventListener('hashchange',()=>{q='';group='';span='weekly';render();scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{render();if(page!=='discover')scrollTo(0,0)});
 let stamp=peakGrowth.period();
 function checkDate(){
  const now=peakGrowth.period();
@@ -288,12 +364,15 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDate(
 setInterval(checkDate,60000);
 render();
 if(page!=='mine')versionSummary();
-Promise.all([get('/api/rankings').catch(()=>{offline=true;return read('peak.cache',data)}),get('/api/desk').catch(()=>({}))]).then(([d,b])=>{
+function loadRankings(){
+ if(requested)return;
+ requested=true;
+ Promise.all([get('/api/rankings').catch(()=>{offline=true;return read('peak.cache',data)}),get('/api/desk').catch(()=>({}))]).then(([d,b])=>{
  rankingsLoading=false;data=d;brief=b;connect();
  if(data.time)try{localStorage.setItem('peak.cache',JSON.stringify(data))}catch{}
- if(page==='discover')list();
- if(page==='mine'&&!report.open)mine();
+ if(page==='discover'){list();restoreList()}
  const activeTool=history.state?.tool&&items.find(x=>x.url===history.state.tool);
  if(activeTool&&!report.open)openReport(activeTool,false);
 });
+}
 })();

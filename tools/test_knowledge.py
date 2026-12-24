@@ -62,7 +62,7 @@ class BookIndex(TestCase):
             hits,warnings=kb.retrieve(self.cfg,'ai-agent','ch01','哪个保持不动','',model=model)
             query.assert_called_once()
             self.assertEqual(list(query.call_args.args[1]),['ai-agent'])
-        self.assertFalse(warnings)
+        self.assertIn('全文检索',warnings[-1])
         self.assertEqual(hits[0]['chapter'],'ch02')
         self.assertEqual({x['book'] for x in hits},{'ai-agent'})
         model._post.assert_called_once()

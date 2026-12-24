@@ -25,6 +25,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from . import charts, md
 from .config import Config
 from .module import Module
+from .publication import serialized, staging
 from .store import (build_index, fingerprint, module_dates, read_json,
                     read_text, save_index)
 
@@ -73,22 +74,31 @@ def _render_body(env: Environment, cfg: Config, ctx: dict) -> str:
     return env.get_template("module_generic.html").render(**ctx)
 
 
+@serialized
 def build_site(cfg: Config, app: dict, modules: list, log=print, index: dict | None = None) -> dict:
     """重建整个静态站点。返回统计信息。
 
     索引在这里**现算**而不是读盘上的旧文件：读旧文件会让首页的"累计天数"和
     "最新日期"永远慢一拍（今天的数据已经写好了，页面却还按昨天的索引渲染）。
     """
-    env = make_env(cfg)
-    public = cfg.public_dir
-    data_dir = cfg.data_dir
     if index is None:
-        index = build_index(data_dir, [m.meta() for m in modules])
+        index = build_index(cfg.data_dir, [m.meta() for m in modules])
+    with staging(cfg.public_dir, lambda: save_index(cfg.data_dir, index)) as public:
+        stats = _render_site(cfg, app, modules, log, index, public)
+        for module in modules:
+            if not (public / module.name / "index.html").stat().st_size:
+                raise ValueError("模块入口不完整")
+        if any(m.name == "reader" for m in modules):
+            for book in (cfg.data_dir / "library").glob("*.json"):
+                for page in ("index.html", "part-001.html"):
+                    if not (public / "reader" / book.stem / page).stat().st_size:
+                        raise ValueError("书籍构建不完整")
+    return stats
 
-    if public.exists():
-        shutil.rmtree(public, ignore_errors=True)
-    public.mkdir(parents=True, exist_ok=True)
 
+def _render_site(cfg, app, modules, log, index, public):
+    env = make_env(cfg)
+    data_dir = cfg.data_dir
     # 静态资源
     if cfg.static_dir.is_dir():
         shutil.copytree(cfg.static_dir, public / "static")
@@ -153,10 +163,8 @@ def build_site(cfg: Config, app: dict, modules: list, log=print, index: dict | N
     #
     # 核心只管"一个模块一个页面"（public/<name>/）。像阅读器这种"书房 → 单本书 →
     # 章节"的多层结构，由模块自己通过 extra_pages 钩子给出页面，核心负责落盘。
-    # 为什么不让模块自己往 public/ 写：构建时会整体 rmtree(public)，自己写会被清掉。
+    # 为什么不让模块自己往 public/ 写：构建时只允许写入独立的候选目录。
     #
-    # 单个模块出错只记日志、不改整站结果 —— 和 registry 的容错口径一致：
-    # 一个坏模块不该把整站构建搞崩。
     extra = 0
     for module in modules:
         if type(module).extra_pages is Module.extra_pages:
@@ -176,13 +184,8 @@ def build_site(cfg: Config, app: dict, modules: list, log=print, index: dict | N
             "module": module.meta(), "dates": mod_dates,
             "wrap": _wrap, "log": log,
         }
-        try:
-            pages = module.extra_pages(page_ctx) or []
-        except Exception as exc:  # noqa: BLE001
-            log(f"  [warn] 模块 {module.name} 的额外页面生成失败："
-                f"{type(exc).__name__}: {exc}")
-            continue
-
+        # Abort the entire candidate if e.g. the book chapters cannot be generated.
+        pages = module.extra_pages(page_ctx) or []
         root = public.resolve()
         for rel, html in pages:
             dest = (public / rel).resolve()
@@ -237,7 +240,7 @@ def build_site(cfg: Config, app: dict, modules: list, log=print, index: dict | N
         "id": "/",
         "name": app["name"],
         "short_name": app["short_name"],
-        "description": f"{app['name']} —— 每周选书、个人实践与前沿发现",
+        "description": f"{app['name']} —— 每周选书、随身阅读与前沿发现",
         "start_url": "./",
         "scope": "./",
         "display": "standalone",
@@ -267,10 +270,7 @@ def build_site(cfg: Config, app: dict, modules: list, log=print, index: dict | N
     (public / "robots.txt").write_text(
         "User-agent: *\nDisallow: /\n", encoding="utf-8")
 
-    # 索引跟站点一起落盘 —— 保证"页面里显示的"和"/api/status 报的"是同一份
-    save_index(data_dir, index)
-
-    log(f"  站点已生成：{written} 个页面 → {public}"
+    log(f"  站点已生成：{written} 个页面 → {cfg.public_dir}"
         + (f"（其中 {extra} 个来自模块的多页产出）" if extra else ""))
-    return {"pages": written, "extra_pages": extra, "public_dir": str(public),
+    return {"pages": written, "extra_pages": extra, "public_dir": str(cfg.public_dir),
             "fingerprint": asset_ver}

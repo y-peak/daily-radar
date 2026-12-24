@@ -313,6 +313,8 @@ def retrieve(cfg, book, chapter, question, context, compare=None, model=None):
             except Exception:
                 warnings.append('Flash 未能生成搜索词，已改用本地检索')
         matches=future.result()
+        if model and any(slug not in matches for slug in editions):
+            warnings.append('部分向量索引未连接或版本待同步，已使用全文检索')
         for slug,name,db in indexes:
             current = chapter if slug==book else None
             try:
