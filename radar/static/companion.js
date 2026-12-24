@@ -16,8 +16,8 @@ el.innerHTML=`
 <div class="co-panel" hidden>
 <section class="co-card" hidden>
 <div class="co-top"><b>✧　DeepSeek</b><button aria-label="收起回答" data-close>${x}</button></div>
-<div class="co-body"><div class="co-question"></div><strong></strong><div class="co-detail" hidden></div></div>
-<div class="co-bottom"><button data-more>展开详解</button><button data-save>${icon('M5 3h14v18l-7-4-7 4z')}存入笔记</button></div>
+<div class="co-body"><div class="co-question"></div><strong></strong><div class="co-detail" hidden></div><div class="co-sources"></div></div>
+<div class="co-bottom"><button data-more>展开详解</button><button data-review>复盘</button><button data-save>${icon('M5 3h14v18l-7-4-7 4z')}存入笔记</button></div>
 </section>
 <div class="co-msg" role="status" hidden></div>
 <div class="co-input">
@@ -32,6 +32,53 @@ const $=s=>el.querySelector(s);
 const orb=$('.co-orb'),panel=$('.co-panel'),card=$('.co-card'),input=$('textarea');
 const send=$('[data-send]'),mic=$('[data-mic]'),detail=$('.co-detail'),save=$('[data-save]'),more=$('[data-more]');
 const viewport=window.visualViewport;
+const settings=document.querySelector('#kb-settings')?.content.cloneNode(true);
+const scope=settings?.querySelector('select');
+const review=$('[data-review]'),sources=$('.co-sources');
+if(settings)document.querySelector('.lib-reading details')?.append(settings);
+const turns=[];
+let refs=[];
+const sourceURL=row=>'/reader/'+row.book+'/'+row.chapter+'.html#kb-'+row.anchor;
+const sourceLabel=(row,i)=>'['+(i+1)+'] '+row.name+' · '+row.title;
+function clearSources(){
+ refs=[];sources.replaceChildren();
+}
+function showSources(rows,warnings){
+ clearSources();
+ for(const warning of warnings){
+  const tip=document.createElement('small');tip.textContent=warning;sources.append(tip);
+ }
+ refs=rows;
+ if(!rows.length)return;
+ const list=document.createElement('details'),caption=document.createElement('summary');
+ caption.textContent='查阅原文 · '+rows.length+' 段';
+ list.append(caption);
+ rows.forEach((row,i)=>{
+  const link=document.createElement('a'),quote=document.createElement('small');
+  link.href=sourceURL(row);link.textContent=sourceLabel(row,i);
+  quote.textContent=row.text.slice(0,94)+(row.text.length>94?'…':'');
+  link.append(quote);
+  link.onclick=e=>{
+   e.preventDefault();
+   const url=link.href;
+   close();
+   if(url===location.href)window.dispatchEvent(new Event('hashchange'));
+   else location.assign(url);
+  };
+  list.append(link);
+ });
+ sources.append(list);
+}
+function forget(){
+ turns.length=0;previous='';clearSources();
+ $('.co-question').textContent=$('strong').textContent=detail.textContent='';
+ reply=question='';
+}
+if(scope)scope.onchange=()=>{close();forget();input.value=''};
+review.onclick=()=>{
+ input.value='请根据本次提问复盘，列出需要巩固的概念、容易混淆的地方，并结合书中例子给我一道自测题。';
+ resize();input.focus();
+};
 let y=.36,left=false,drag,locked='',previous='',reply='',question='',pending,voice;
 try{
  const pos=JSON.parse(localStorage.getItem('peak.reader.orb'));
@@ -87,7 +134,7 @@ function open(selection=''){
  if(!selection&&panel.hidden)locked=visibleText();
  if(selection){
   if(pending||voice)return;
-  locked=selection;previous='';card.hidden=true;notice();
+  forget();locked=selection;card.hidden=true;notice();
   input.placeholder='问选中的文字…';
  }
  document.body.classList.add('co-open');
@@ -102,7 +149,7 @@ function close(){
  document.body.classList.remove('co-open');
  input.blur();panel.hidden=true;card.hidden=true;orb.hidden=false;
  orb.setAttribute('aria-expanded','false');
- previous=locked='';input.placeholder='问 DeepSeek…';notice();
+ forget();locked='';input.placeholder='问 DeepSeek…';notice();
  native?.readerPanel?.(false);
 }
 orb.onclick=e=>{if(!drag?.moved||!e.detail)open()};
@@ -164,7 +211,8 @@ more.onclick=()=>{
 };
 save.onclick=()=>{
  const notes=document.querySelector('.pk-read textarea');
- const text=notes.value+(notes.value?'\n\n':'')+question+'\n'+reply;
+ const citations=refs.map((row,i)=>sourceLabel(row,i)+' '+sourceURL(row)).join('\n');
+ const text=notes.value+(notes.value?'\n\n':'')+question+'\n'+reply+(citations?'\n\n检索原文\n'+citations:'');
  notes.value=text;
  notes.dispatchEvent(new Event('input',{bubbles:true}));
  try{
@@ -172,7 +220,7 @@ save.onclick=()=>{
   save.disabled=true;save.textContent='已存入笔记';
  }catch{notice('笔记未保存，请检查设备存储')}
 };
-async function stream(response,onText){
+async function stream(response,onText,onSources){
  const reader=response.body.getReader(),decoder=new TextDecoder();
  let buffer='';
  while(true){
@@ -184,6 +232,7 @@ async function stream(response,onText){
    const item=JSON.parse(line);
    if(item.error)throw Error('回答未完成，请稍后重试');
    if(item.done)return;
+   if(item.sources)onSources(item.sources,item.warnings||[]);
    if(item.text)onText(item.text);
   }
  }
@@ -194,26 +243,29 @@ send.onclick=async()=>{
  input.blur();
  if(!locked)locked=visibleText();
  if(!locked){notice('请滚动到正文后再提问，也可以长按选文');return}
- const excerpt=[reader.dataset.bookTitle,reader.dataset.chapterTitle,locked,previous&&'上轮问答：'+previous.slice(0,1650)].join('\n').slice(0,6000);
+ const excerpt=[reader.dataset.bookTitle,reader.dataset.chapterTitle,locked,previous&&'本次问答（按时间顺序）：'+previous].join('\n').slice(0,6000);
  const job=pending=new AbortController();
  const timeout=setTimeout(()=>job.abort(),60000);
- question=q;reply='';card.hidden=false;save.disabled=true;save.textContent='存入笔记';
+ clearSources();review.disabled=true;question=q;reply='';card.hidden=false;save.disabled=true;save.textContent='存入笔记';
  detail.hidden=false;more.textContent='只看结论';
  $('.co-body').scrollTop=0;$('.co-question').textContent=q;
  input.value='';input.placeholder='正在回答…';notice();resize();draw();
  try{
   const r=await fetch('/api/reading-help',{method:'POST',headers:{'Content-Type':'application/json','X-Reading':'1'},
-   body:JSON.stringify({mode:'screen',question:q,excerpt}),signal:job.signal,cache:'no-store'});
+   body:JSON.stringify({mode:'screen',question:q,excerpt,book:reader.dataset.book,chapter:reader.dataset.chapter,compare:scope?.value||undefined}),signal:job.signal,cache:'no-store'});
   if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'暂时无法回答，请重试');
   if(r.headers.get('Content-Type')?.includes('ndjson')){
-   await stream(r,part=>{if(job===pending){reply+=part;draw()}});
+   await stream(r,part=>{if(job===pending){reply+=part;draw()}},(rows,warnings)=>{if(job===pending)showSources(rows,warnings)});
   }else{
    const data=await r.json();if(job!==pending)return;
    reply=data.answer||'';draw();
   }
   if(job!==pending)return;
   if(!reply.trim())throw Error('未收到回答，请重新发送');
-  previous=question+'\n'+reply;
+  turns.push(question+'\n'+reply.slice(0,360));
+  if(turns.length>4)turns.shift();
+  previous=turns.join('\n').slice(-1700);
+  review.disabled=false;
   save.disabled=false;input.placeholder='继续追问…';
  }catch(e){
   if(job!==pending)return;

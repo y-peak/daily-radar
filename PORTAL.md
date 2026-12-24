@@ -105,3 +105,11 @@ Mac 的 com.ypeak.radar-deep 登录后和每 30 分钟使用采集任务的 Pyth
 - 章节顶部点「听本章」启动，点「收起听书」停止。支持暂停、换段、拖动进度、语速、定时关闭。进度按设备、书和章节保存到段落。当前只播本章，页面离开时停止，不提供后台播放保证。设备有本地中文声音时可以切换，离线使用需提前缓存章节。
 - AI 自然声由本机服务的 /api/reading-voice 合成，复用阅读鉴权，点击后分段发送当前正文并提前请求后一段，每段最多 96 字符。只使用私人服务器的 CPU，无外部推理服务。音频不入书库，响应不缓存，临时文件用后清理。空闲 180 秒释放模型。冷启动需等待数秒。
 - 部署配置见 radar/narration.py。服务器站点目录外的 /root/radar-tts/env 使用 Python 3.12、sherpa-onnx 2.0.4、numpy 2.5.5。vits-melo-tts-zh_en 模型来自 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-melo-tts-zh_en.tar.bz2 ，压缩包 SHA-256 为 826530766943389dad1512371db97997f51676922039268178105d79b5db8217 。保留随附 LICENSE。模型、运行环境与语音不进入 Git。变更后重启 radar 服务并检查未授权拒绝、合法短句 WAV 与变速。
+
+## 书籍知识库
+
+章节页点边缘的书本气泡提问，默认只检索本书。回答下的「查阅原文」列出实际检索段落，模型在回答中用 [1] 这样的编号注明引用。点条目可跳到高亮的原文。长按选文可缩小问题范围。章节顶部「阅读设置与同步 → 陪读检索范围」可指定另一本书，换页恢复为仅本书。复盘会先填入可编辑的问题，发送后使用同一陪读额度。只有「存入笔记」才会把回答和检索出处写到本章笔记，笔记沿用原有可选同步。
+
+书库与聊天隔离。索引只读取已发布的章节正文，不读划线、笔记、个人记忆或用户提问。每次提问将当前摘录、最近最多四轮的截断问答和少量相关段落发给 DeepSeek。关闭陪读或离开章节清空会话上下文。索引过期或缺失时会提示，避免引用旧版段落。回到书架后再进入章节可继续阅读。
+
+部署使用 Python 3.12、SQLite FTS5。把 onnxruntime 1.22.1、tokenizers 0.21.4、numpy 2.2.6 装入私有目录 RADAR_EMBED_HOME/deps，默认根目录为 /root/radar-embedding。根目录放 Xenova/bge-small-zh-v1.5 的 tokenizer.json 和 onnx/model_quantized.onnx（改名 model.onnx）。使用快照 75c43b069aac4d136ba6bc1122f995fedcfd2781，两个文件 SHA256 分别为 48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26 与 15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc。更换模型或分段算法须同步更新 knowledge.SCHEMA 并重建。先构建网页，再从项目目录运行 python -m radar.knowledge，或安装 deploy/radar-knowledge.service 和 .timer 并启用计时器。计时器每轮结束两分钟后检查新书，构建过程禁网，分书原子替换 data/reader-index/*.db。仅索引仍在架的书可检索，目录不对外发布。不会自动清除已下架书的索引，彻底移除某一版时也需删除对应的私有索引文件。

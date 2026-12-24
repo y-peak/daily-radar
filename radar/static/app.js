@@ -2066,7 +2066,21 @@
       return m ? parseFloat(m[1]) : null;
     }
 
+    function sourceAnchor() {
+      var anchor = /^#kb-([0-9]+)$/.exec(location.hash);
+      if (!anchor) return false;
+      var target = document.querySelector('.book-content [data-kb="' + anchor[1] + '"]');
+      if (!target) return false;
+      var old = document.querySelector('.kb-target');
+      if (old) old.classList.remove('kb-target');
+      target.classList.add('kb-target');
+      target.scrollIntoView({block:'center', behavior:'instant'});
+      restoreSettled = true;
+      return true;
+    }
+    window.addEventListener('hashchange', sourceAnchor);
     function restore() {
+      if (!userScrolled && sourceAnchor()) return;
       var fromHash = hashPct();
       var p = fromHash;
       if (p === null) {
@@ -2182,7 +2196,7 @@
       if (bar) bar.style.width = pct.toFixed(1) + "%";
       saveSoon();
       /* 85% 视为读完 —— 结尾常是注释/参考文献，不必真的滑到底 */
-      if (!auto && pct >= 85 && !isDone()) {
+      if (!auto && pct >= 85 && !isDone() && (!location.hash.startsWith("#kb-") || userScrolled)) {
         auto = true;
         readSet(book, bookTitle, chapter, chapterTitle, true);
         paint();

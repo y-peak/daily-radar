@@ -1888,7 +1888,7 @@ try:
         check("产物里有 MathML 公式", lambda: has("<math", _html))
         check("产物里有块级图与图注", lambda: eq(
             _html.count('<figure class="fig">') > 0
-            and _html.count('<figcaption>') > 0, True))
+            and re.search(r'<figcaption(?: data-kb="[0-9]+")?>', _html) is not None, True))
         _pmiss = [m.group(1) for m in
                   re.finditer(r'<img [^>]*src="(/static/[^"]+)"', _html)
                   if not (ROOT / "public" / m.group(1).split("?", 1)[0].lstrip("/")).is_file()]

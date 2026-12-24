@@ -36,3 +36,11 @@ body.co-open #peak-nav{visibility:hidden}
 .co-wave i{display:block;width:3px;border-radius:3px;background:var(--brand);transition:height .12s}
 @media(prefers-reduced-motion:no-preference){.co-panel,.co-card{animation:co-appear .15s ease-out}}
 @keyframes co-appear{from{opacity:.3;translate:0 4px}}
+.co-sources{white-space:normal;font-size:14px}
+.co-sources summary{color:var(--brand);cursor:pointer;padding:10px 0 0;font-weight:600;min-height:40px}
+.co-sources a{display:block;color:var(--brand);padding:10px 0;border-top:1px solid var(--border);text-decoration:none}
+.co-sources small{display:block;color:var(--text-dim);font-size:13px;line-height:1.6;margin-top:5px}
+.co-bottom button:last-child{margin-left:0}
+.lib-reading select[aria-label="陪读检索范围"]{display:block;width:100%;margin-top:6px}
+.book-content .kb-target{scroll-margin-top:84px;background:var(--brand-dim);box-shadow:inset 3px 0 var(--brand)}
+@media(max-width:355px){.co-bottom{padding:0 10px;font-size:13px}}

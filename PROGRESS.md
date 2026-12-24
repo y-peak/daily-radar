@@ -117,6 +117,12 @@
 - 章节顶部「听本章」使用私人服务器 MeloTTS 中文女声，支持换段、进度、定时、暂停、调速及可用的设备中文语音。见 radar/narration.py、library.py、static/listen.js 及 PORTAL.md。按本章播放，离开页面即停。网页与服务已上线，安卓仍为 1.10。服务器备份在 /root/radar-releases/20261224-listen-5bKr/backup。
 - 27 项单测与 1105 项冒烟通过。模拟 390/320px 书架行高 99/95px，已检查管理、打开、续读、设备无语音时用 WAV 播放、换段与进度恢复、定时设置以及错误反馈。线上 HTTPS 确认章节资源、鉴权和长度限制，两段实合成 WAV 均为 22050 Hz。未在本人安卓真机核实扬声器、锁屏表现和听感。
 
+## 2026-12-24 独立书籍知识库上线
+
+- radar/knowledge.py、library.py、modules/reader 和 static/companion.* 接入单书 FTS5、中文 BGE 向量与章节概念检索，DeepSeek Flash 流式回答附检索出处和原文定位。默认不跨书，可在阅读设置选择一本对照书。关闭清空上下文，保留显式笔记。复盘只根据本次最近问答。安装与使用见 PORTAL.md。
+- 线上 6 本、128 章、5016 个片段逐条校验向量与锚点。服务器副本实测 DeepSeek、默认单书与显式双书检索。自动增量任务已启用，服务运行成功。书房发布备份 /root/radar-releases/20261224-kb-o1xo/backup。Android 1.11 无需更新，待真机验证。
+- 30 个单测、独立基线 1105 项及本地合并版 1112 项冒烟通过。三宽度浏览器验证章节跳转、范围重置、追问与复盘草稿。线上 HTTPS 资源与私有索引访问隔离已核对。
+
 ## 2026-12-24 陪读底部输入与代码详解
 
 - radar/static/companion.js、companion.css 和 templates/base.html 让文字、语音共用底部位置。提问时暂隐主导航，按可见窗口高度避开键盘，聚焦只描外框。默认展开回答，可切换只看结论。radar/library.py 调整屏幕陪读提示，代码题结合原文解释前后两步的状态变化。

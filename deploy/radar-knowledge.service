@@ -1,0 +1,14 @@
+[Unit]
+Description=Index published reader chapters on this host
+After=radar.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/daily-radar
+ExecStart=/root/daily-radar/.venv/bin/python -B -m radar.knowledge
+Environment=OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=1 OMP_NUM_THREADS=1
+UMask=0077
+Nice=12
+PrivateNetwork=yes
+NoNewPrivileges=yes
+TimeoutStartSec=1h

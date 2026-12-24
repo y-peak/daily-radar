@@ -38,6 +38,17 @@
   </details>
   {% endif %}
 
+  <template id="kb-settings">
+    <label>陪读检索范围
+      <select aria-label="陪读检索范围">
+        <option value="">仅本书</option>
+        {% for other in shelf if other.slug != book.slug %}
+        <option value="{{ other.slug|e }}">本书 + {{ other.title|e }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p>索引在私人服务器生成。发送问题时，DeepSeek 会收到当前摘录、相关原文和本次追问记录。跨书选择仅本页有效，不读取个人记忆。</p>
+  </template>
   <article class="book-content">
     {{ html|safe }}
   </article>

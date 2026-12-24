@@ -227,6 +227,7 @@ class Reader(Module):
 
         一次渲染同时拿到正文 HTML 和标题大纲 —— 不为了目录再渲一遍。
         """
+        from radar.knowledge import anchors
         env = page_ctx["env"]
         wrap = page_ctx["wrap"]
         log = page_ctx.get("log") or (lambda *_a: None)
@@ -281,7 +282,7 @@ class Reader(Module):
                     "chapter": meta,
                     "index": idx,
                     "total": len(chapters_meta),
-                    "html": html,
+                    "html": anchors(html),
                     "headings": _toc_cap(headings),
                     "prev": {"slug": prev_c["slug"], "title": prev_c["title"]} if prev_c else None,
                     "next": {"slug": next_c["slug"], "title": next_c["title"]} if next_c else None,
