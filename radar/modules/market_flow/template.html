@@ -9,7 +9,7 @@
 {% set summary = data.get('summary', {}) %}
 {% set signals = data.get('signals', []) %}
 {% set breadth = data.get('breadth', {}) %}
-{% set margin = data.get('margin', {}) %}
+{% set margin = mod.margin_view(data.get('margin')) %}
 {% set industry = data.get('industry', {'inflow': [], 'outflow': []}) %}
 {% set concept = data.get('concept', {'inflow': [], 'outflow': []}) %}
 {% set stock = data.get('stock', {'inflow': [], 'outflow': []}) %}
@@ -180,10 +180,6 @@
 {% if margin %}
 {# trend 是采集时就冻在快照里的多日序列（新→旧），所以这里能直接画走势，
    不需要回头读别的日期文件 —— 历史页面因此永远显示"当时看到的那条曲线"。 #}
-{% set chrono = (margin.get('trend') or []) | reverse | list %}
-{% set rzye_vals = chrono | map(attribute='rzye') | select('number') | list %}
-{% set rzjme_vals = chrono | map(attribute='rzjme') | select('number') | list %}
-{% set pct_vals = chrono | map(attribute='pct') | select('number') | list %}
 <section class="panel">
   <div class="panel-head">
     <h2>两融（杠杆资金）</h2>
@@ -194,53 +190,37 @@
     {% endif %}
   </div>
   <div class="rank-meta" style="margin-bottom:14px">
-    <span>{{ margin.date }}</span>
+    <span>{{ margin.date or '—' }}</span>
     <span class="dot">·</span>
-    <span>融资余额 <strong class="num">{{ '%.0f'|format(margin.rzye) }} 亿</strong></span>
+    <span>融资余额 <strong class="num">{{ ('%.0f 亿'|format(margin.rzye)) if margin.rzye is not none else '暂无数据' }}</strong></span>
     {% if margin.rzjme is not none %}
     <span class="dot">·</span>
-    <span>净买入 <span class="num {{ 'up' if margin.rzjme > 0 else 'down' }}">{{ '%+.2f'|format(margin.rzjme) }} 亿</span></span>
+    <span>净买入 <span class="num {{ margin.tone }}">{{ '%+.2f'|format(margin.rzjme) }} 亿</span></span>
     {% endif %}
   </div>
 
-  {% if chrono | length >= 2 %}
+  {% if margin.charts %}
   <div class="charts">
-    {% if rzye_vals | length >= 2 %}
+    {% for chart in margin.charts %}
+    {% set unit = '%' if chart.key == 'pct' else '' %}
     <figure class="chart">
-      <figcaption><span>融资余额</span><span class="chart-unit">亿元</span></figcaption>
-      {{ rzye_vals | spark(width=300, height=42, fill=true) }}
+      <figcaption><span>{{ chart.label }}</span><span class="chart-unit">{{ unit or '亿元' }}</span></figcaption>
+      {% if chart.key == 'rzye' %}
+      {{ chart.points | spark(width=300, height=42, fill=true) }}
+      {% else %}
+      {{ chart.points | bars(width=300, height=42) }}
+      {% endif %}
       <div class="chart-axis">
-        <span>{{ chrono[0].date[5:] }}</span>
-        <span class="num">{{ rzye_vals | min | round | int }} – {{ rzye_vals | max | round | int }}</span>
-        <span>{{ chrono[-1].date[5:] }}</span>
+        <span>{{ chart.start }}</span>
+        <span class="num">{{ chart.points | min | round(chart.digits) }}{{ unit }} – {{ chart.points | max | round(chart.digits) }}{{ unit }}</span>
+        <span>{{ chart.end }}</span>
       </div>
     </figure>
-    {% endif %}
-    {% if rzjme_vals | length >= 2 %}
-    <figure class="chart">
-      <figcaption><span>融资净买入</span><span class="chart-unit">亿元</span></figcaption>
-      {{ rzjme_vals | bars(width=300, height=42) }}
-      <div class="chart-axis">
-        <span>{{ chrono[0].date[5:] }}</span>
-        <span class="num">{{ rzjme_vals | min | round(1) }} – {{ rzjme_vals | max | round(1) }}</span>
-        <span>{{ chrono[-1].date[5:] }}</span>
-      </div>
-    </figure>
-    {% endif %}
-    {% if pct_vals | length >= 2 %}
-    <figure class="chart">
-      <figcaption><span>指数涨跌</span><span class="chart-unit">%</span></figcaption>
-      {{ pct_vals | bars(width=300, height=42) }}
-      <div class="chart-axis">
-        <span>{{ chrono[0].date[5:] }}</span>
-        <span class="num">{{ pct_vals | min | round(2) }}% – {{ pct_vals | max | round(2) }}%</span>
-        <span>{{ chrono[-1].date[5:] }}</span>
-      </div>
-    </figure>
-    {% endif %}
+    {% endfor %}
   </div>
   {% endif %}
 
+  {% if margin.trend %}
   <details class="fold" style="margin-top:12px">
     <summary>展开明细（{{ margin.trend | length }} 条）</summary>
     <table class="tbl">
@@ -248,7 +228,7 @@
       <tbody>
         {% for row in margin.trend %}
         <tr>
-          <td>{{ row.date }}</td>
+          <td>{{ row.date or '—' }}</td>
           <td class="num">{{ row.rzye if row.rzye is not none else '—' }}</td>
           <td class="num">{{ row.rzjme if row.rzjme is not none else '—' }}</td>
           <td class="num col-opt">{{ row.pct if row.pct is not none else '—' }}</td>
@@ -257,13 +237,15 @@
       </tbody>
     </table>
   </details>
+  {% endif %}
 </section>
 {% endif %}
 
 {% if report_html %}
 <section class="panel">
   <h2>完整报告</h2>
-  <div class="prose">{{ report_html | safe }}</div>
+  {# 旧版 Markdown 已将空值持久化为 None，只修正独立表格单元格。 #}
+  <div class="prose">{{ report_html | replace('<td>None</td>', '<td>—</td>') | safe }}</div>
 </section>
 {% endif %}
 

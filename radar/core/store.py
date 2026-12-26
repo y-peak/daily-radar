@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -163,11 +164,11 @@ def _trend_for_module(name: str, data: dict, data_dir: Path, dates: list[str]) -
     label = ""
     vals = []
     if name == "market_flow":
-        margin = data.get("margin") or {}
-        trend = list(reversed(margin.get("trend") or []))
-        for row in trend:
-            rzye = row.get("rzye")
-            if isinstance(rzye, (int, float)):
+        margin = data.get("margin")
+        trend = margin.get("trend") if isinstance(margin, dict) else None
+        for row in reversed(trend if isinstance(trend, list) else []):
+            rzye = row.get("rzye") if isinstance(row, dict) else None
+            if type(rzye) in (int, float) and math.isfinite(rzye):
                 vals.append(float(rzye))
         label = "融资余额"
     elif name == "github_trending":

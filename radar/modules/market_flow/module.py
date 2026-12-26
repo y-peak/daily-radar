@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import Any
 
@@ -28,6 +29,17 @@ STRONG_PCT = 1.0            # 指数"明显"涨跌的幅度
 
 
 # ------------------------------------------------------------------ 格式化
+def _number(value):
+    """排除布尔值、接口占位符和非有限数，保留真实的零。"""
+    if type(value) is int or (type(value) is float and math.isfinite(value)):
+        return value
+    return None
+
+
+def _trade_date(value):
+    return value[:10] if isinstance(value, str) else ""
+
+
 def _yi(value) -> float | None:
     """元 → 亿元。"""
     if not isinstance(value, (int, float)):
@@ -228,14 +240,15 @@ class MarketFlow(Module):
     @staticmethod
     def _analyze_margin(rows: list[dict]) -> dict:
         """两融：rows 是按日期倒序的原始记录。"""
+        rows = [row for row in rows if isinstance(row, dict)]
         if not rows:
             return {}
         latest = rows[0]
         prev = rows[1] if len(rows) > 1 else None
 
         def f(row, key):
-            v = row.get(key)
-            return round(v / 1e8, 2) if isinstance(v, (int, float)) else None
+            v = _number(row.get(key))
+            return round(v / 1e8, 2) if v is not None else None
 
         rzye = f(latest, "RZYE")
         rzjme = f(latest, "RZJME")
@@ -248,21 +261,46 @@ class MarketFlow(Module):
         trend = []
         for row in rows[:5]:
             trend.append({
-                "date": (row.get("DIM_DATE") or "")[:10],
+                "date": _trade_date(row.get("DIM_DATE")),
                 "rzye": f(row, "RZYE"),
                 "rzjme": f(row, "RZJME"),
-                "pct": row.get("ZDF"),
+                "pct": _number(row.get("ZDF")),
             })
         return {
-            "date": (latest.get("DIM_DATE") or "")[:10],
+            "date": _trade_date(latest.get("DIM_DATE")),
             "rzye": rzye,
             "rzjme": rzjme,
             "delta": delta,
             "delta_tone": _tone(delta),
             "rqye": f(latest, "RQYE"),
-            "turnover_pct": latest.get("RZYEZB"),
+            "turnover_pct": _number(latest.get("RZYEZB")),
             "trend": trend,
         }
+
+    @staticmethod
+    def margin_view(margin):
+        """新旧快照使用同一套显示规则。每条曲线的日期与数值一起筛选。"""
+        if not margin or not isinstance(margin, dict):
+            return {}
+
+        def point(row):
+            return {"date": _trade_date(row.get("date")),
+                    **{key: _number(row.get(key)) for key in ("rzye", "rzjme", "pct")}}
+
+        current = point(margin)
+        current["delta"] = _number(margin.get("delta")) if current["rzye"] is not None else None
+        current["rqye"] = _number(margin.get("rqye"))
+        current["turnover_pct"] = _number(margin.get("turnover_pct"))
+        trend = [point(row) for row in margin.get("trend") or [] if isinstance(row, dict)]
+        charts = []
+        for key, label, digits in (("rzye", "融资余额", 0), ("rzjme", "融资净买入", 1),
+                                   ("pct", "指数涨跌", 2)):
+            series = [(row["date"][5:], row[key]) for row in reversed(trend)
+                      if len(row["date"]) == 10 and row[key] is not None]
+            if len(series) >= 2:
+                charts.append(dict(key=key, label=label, digits=digits, start=series[0][0],
+                                   end=series[-1][0], points=[value for _, value in series]))
+        return dict(current, trend=trend, charts=charts, tone=_tone(current["rzjme"]))
 
     @staticmethod
     def _summarize(data: dict) -> dict:
@@ -350,7 +388,7 @@ class MarketFlow(Module):
                             "text": detail + "，多空分歧。"})
 
         # 5) 两融（杠杆资金态度）
-        if margin.get("delta") is not None:
+        if margin.get("delta"):
             tone = "加杠杆" if margin["delta"] > 0 else "去杠杆"
             out.append({"level": "ok" if margin["delta"] > 0 else "info",
                         "title": f"两融资金在{tone}",
@@ -437,21 +475,24 @@ class MarketFlow(Module):
             L.append("")
 
         # ------------------------------------------------------------ 两融
-        m = data.get("margin") or {}
+        m = self.margin_view(data.get("margin"))
         if m:
             L.append("## 四、两融（杠杆资金）")
             L.append("")
             if m.get("rzye") is not None:
-                line = f"- **{m.get('date', '—')}** 融资余额 **{m['rzye']:.0f} 亿**"
+                line = f"- **{m['date'] or '—'}** 融资余额 **{m['rzye']:.0f} 亿**"
                 if m.get("delta") is not None:
-                    line += (f"，较前一交易日 {m['delta']:+.2f} 亿"
-                             f"（{'资金在加杠杆' if m['delta'] > 0 else '资金在去杠杆'}）")
+                    line += f"，较前一交易日 {m['delta']:+.2f} 亿"
+                    if m["delta"]:
+                        line += "（资金在加杠杆）" if m["delta"] > 0 else "（资金在去杠杆）"
                 L.append(line + "。")
                 # 融资余额的日变化理应等于官方"融资净买入"；对不上就说明口径有变
                 if (m.get("rzjme") is not None and m.get("delta") is not None
                         and abs(m["rzjme"] - m["delta"]) > 0.5):
                     L.append(f"- ⚠️ 口径校验：官方融资净买入为 {m['rzjme']:+.2f} 亿，"
                              f"与余额变化 {m['delta']:+.2f} 亿 不一致，请留意数据口径调整。")
+            else:
+                L.append(f"- **{m['date'] or '—'}** 融资余额暂无数据。")
             if m.get("rqye") is not None:
                 L.append(f"- 融券余额 {m['rqye']:.2f} 亿")
             if m.get("turnover_pct") is not None:
@@ -459,9 +500,9 @@ class MarketFlow(Module):
             L.append("")
             L.append("| 日期 | 融资余额(亿) | 融资净买入(亿) | 指数涨跌% |")
             L.append("|---|---:|---:|---:|")
-            for row in m.get("trend", []):
-                L.append(f"| {row['date']} | {row.get('rzye', '—')} "
-                         f"| {row.get('rzjme', '—')} | {row.get('pct', '—')} |")
+            for row in m["trend"]:
+                cells = [str(row[k]) if row[k] is not None else "—" for k in ("rzye", "rzjme", "pct")]
+                L.append(f"| {row['date'] or '—'} | " + " | ".join(cells) + " |")
             L.append("")
 
         # ------------------------------------------------------------ 缺口
