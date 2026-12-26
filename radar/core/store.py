@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -190,7 +191,7 @@ def _trend_for_module(name: str, data: dict, data_dir: Path, dates: list[str]) -
 
 
 def build_index(data_dir: Path, modules: list[dict]) -> dict:
-    """生成站点索引。前端和 /api/status 都读它。
+    """生成候选站点索引。上线后 /api/status 只读随页面发布的清单。
 
     除了模块清单，每个模块还会注入 `hero` / `trend` 字段供首页卡渲染。
     实现细节：latest.json 在采集后就写好，但读它做 hero 计算是廉价 IO
@@ -227,6 +228,33 @@ def load_index(data_dir: Path) -> dict:
     return read_json(data_dir / "index.json", default={"modules": []}) or {"modules": []}
 
 
+RELEASE_FILE = ".radar-release.json"
+
+
+def release_info(index: dict, version: str, published_at: str | None) -> dict:
+    """清单只有版本、发布时间和模块摘要，不含本机路径、正文或运行日志。"""
+    return {"fingerprint": version, "generated_at": index.get("generated_at"),
+            "published_at": published_at,
+            "modules": [{"name": m.get("name"), "title": m.get("title"),
+                         "latest": m.get("latest"), "days": m.get("days", 0)}
+                        for m in index.get("modules", [])]}
+
+
+def load_release(public_dir: Path, data_dir: Path) -> dict:
+    """旧站和回退站从已发布首页取指纹，禁止用尚在写入的行情推测版本。"""
+    from .publication import stable_release
+    with stable_release(public_dir):
+        info = read_json(public_dir / RELEASE_FILE)
+        if isinstance(info, dict) and info.get("fingerprint") and isinstance(info.get("modules"), list):
+            return info
+        try:
+            with (public_dir / "index.html").open(encoding="utf-8") as stream:
+                match = re.search(r'data-fingerprint="([^"]+)"', stream.read(16384))
+        except OSError:
+            return release_info({}, "", None)
+        return release_info(load_index(data_dir), match[1] if match else "", None)
+
+
 def fingerprint(index: dict, data_dir: Path | None = None) -> str:
     """站点版本指纹 —— 手机端"监测到更新"就靠它。
 
@@ -234,8 +262,9 @@ def fingerprint(index: dict, data_dir: Path | None = None) -> str:
 
         <最新日期>-<内容摘要 sha1 前 12 位>
 
-    内容摘要覆盖两部分：
+    内容摘要覆盖：
       * 各模块的 (名称, 最新日期, 天数) —— 跨天时必然变化
+      * 模板与网页资源的内容摘要，单独发布页面也有更新提示
       * **每个模块最新数据文件的 (字节数, mtime)** —— 同一天内重跑也变
 
     第二条是关键：定时任务每天 08:00 和 16:30 各跑一次，同一天的指纹如果只看日期，
@@ -245,6 +274,8 @@ def fingerprint(index: dict, data_dir: Path | None = None) -> str:
     """
     parts = [f"{m.get('name')}:{m.get('latest') or '-'}:{m.get('days', 0)}"
              for m in index.get("modules", [])]
+    if index.get("ui_revision"):
+        parts.append(index["ui_revision"])
     if data_dir is not None:
         for m in index.get("modules", []):
             latest = m.get("latest")
@@ -267,7 +298,14 @@ def fingerprint(index: dict, data_dir: Path | None = None) -> str:
 def record_run(data_dir: Path, entry: dict) -> dict:
     path = data_dir / "runs.json"
     history = read_json(path, default=[]) or []
-    history.insert(0, entry)
+    if entry.get("id") and history and history[0].get("id") == entry["id"]:
+        history[0] = entry
+    else:
+        # All writers hold the publication lock. A previous running row can
+        # therefore only come from a process that exited without a receipt.
+        if history and history[0].get("status") == "running":
+            history[0].update(status="interrupted", error="任务中断，未收到完成记录")
+        history.insert(0, entry)
     write_json(path, history[:MAX_RUNS])
     return entry
 

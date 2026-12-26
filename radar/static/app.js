@@ -29,7 +29,10 @@
 
   var timer = null;
   var polling = false;
-  var refreshRequested = false;
+  var updateAvailable = false;
+  var statusRequest = 0;
+  var reloading = false;
+  var announced = "";
 
   /* ============================================================ 工具 */
 
@@ -39,17 +42,6 @@
     toastEl.hidden = false;
     clearTimeout(toastEl._t);
     toastEl._t = setTimeout(function () { toastEl.hidden = true; }, ms || 2200);
-  }
-
-  function relTime(iso) {
-    if (!iso) return "";
-    var t = Date.parse(iso);
-    if (isNaN(t)) return "";
-    var s = Math.max(0, Math.floor((Date.now() - t) / 1000));
-    if (s < 60)    return s + " 秒前";
-    if (s < 3600)  return Math.floor(s / 60) + " 分钟前";
-    if (s < 86400) return Math.floor(s / 3600) + " 小时前";
-    return Math.floor(s / 86400) + " 天前";
   }
 
   function vibrate(ms) {
@@ -112,39 +104,47 @@
   /* ============================================================ 状态查询 */
 
   function applyStatus(st) {
-    if (!st) return;
-    if (fresh && st.latest) {
-      var parts = [];
-      if (st.latest) parts.push("数据 " + st.latest);
-      if (st.last_run && st.last_run.finished_at) {
-        var rel = relTime(st.last_run.finished_at);
-        if (rel) parts.push(rel);
-      }
-      var text = parts.join(" · ");
-      fresh.textContent = text;
-      var cell = document.getElementById("freshness-2");
-      if (cell) cell.textContent = text;
-      /* brand.dot 缩放给反馈 */
-      var dot = document.querySelector(".brand");
-      if (dot && st.last_run && st.last_run.failed) {
-        dot.classList.add("fresh");
-      }
+    var active = location.pathname.split("/")[1];
+    var source = (st.modules || []).find(function (m) { return m.name === active; });
+    var date = source ? source.latest : st.latest;
+    var text = date ? "数据 " + date : "暂无数据";
+    if (st.busy) text = "更新中";
+    if (updateAvailable) text = "页面有更新";
+    if (fresh) fresh.textContent = text;
+    var cell = document.getElementById("freshness-2");
+    if (cell) cell.textContent = text;
+    if (btn) {
+      if (updateAvailable) btn.dataset.update = "true";
+      else delete btn.dataset.update;
+      btn.setAttribute("aria-label", updateAvailable ? "刷新查看已发布的页面" : "刷新");
     }
-    /* 把"今日已更新/待更新"主题色反映回首页卡 */
-    var updatedToday = st.latest && new Date(st.latest).toDateString() === new Date().toDateString();
-    document.querySelectorAll(".mod-card[data-fresh]").forEach(function (el) {
-      var d = el.dataset.fresh;
-      if (d === new Date().toISOString().slice(0,10)) el.classList.add("fresh");
-    });
   }
 
-  function fetchStatus() {
-    return fetch("/api/status", { headers: { "Accept": "application/json" },
-                                  cache: "no-store" })
+  // 只记下服务端确认已生效的版本。旧标签页和离线缓存不能把记录改回去。
+  function announce(st) {
+    var fp = st.fingerprint;
+    if (!fp || st.busy || announced === fp) return;
+    var seen = "";
+    try {
+      seen = localStorage.getItem(LAST_SEEN_KEY);
+      if (seen !== fp) localStorage.setItem(LAST_SEEN_KEY, fp);
+    } catch (e) {}
+    announced = fp;
+    if (seen === fp) return;
+    if (updateAvailable) toast("页面有更新，点刷新查看", 3200);
+    else if (seen) toast(st.last_run && st.last_run.failed ? "部分数据已更新，详情见后台状态" : "页面已更新", 2800);
+  }
+
+  function updateRequest(url, method) {
+    var controller = new AbortController();
+    var timeout = setTimeout(function () { controller.abort(); }, 15000);
+    return fetch(url, { method: method, headers: { "Accept": "application/json" },
+                         signal: controller.signal, cache: "no-store" })
       .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
+        if (r.status === 409) throw new Error("已有采集任务在进行");
+        if (!r.ok) throw new Error("暂时无法连接服务");
         return r.json();
-      });
+      }).finally(function () { clearTimeout(timeout); });
   }
 
   function schedule(ms) {
@@ -152,31 +152,51 @@
     timer = setTimeout(tick, ms);
   }
 
+  function reloadOnce() {
+    if (reloading) return;
+    reloading = true;
+    clearTimeout(timer);
+    location.reload();
+  }
+
+  function finishRefresh() {
+    polling = false;
+    refreshing(false);
+    document.dispatchEvent(new CustomEvent("radar:refreshEnd"));
+  }
+
   function tick() {
+    if (reloading) return;
     if (document.hidden) { schedule(POLL_IDLE); return; }
-    fetchStatus().then(function (st) {
+    var seq = ++statusRequest;
+    updateRequest("/api/status", "GET").then(function (st) {
+      if (seq !== statusRequest || reloading) return;
+      updateAvailable = !!(!st.busy && st.fingerprint && st.fingerprint !== PAGE_FP);
       applyStatus(st);
-      if (st && st.fingerprint && st.fingerprint !== PAGE_FP) {
-        if (st.busy && !refreshRequested) {
-          schedule(POLL_ACTIVE); return;
-        }
-        toast("检测到新数据，正在刷新…", 1800);
-        setTimeout(function () { location.reload(); }, 900);
-        return;
-      }
+      // 只有用户刚刚发起采集才自动完成这一次刷新。后台检查不打断阅读。
       if (polling) {
-        if (st && st.busy) { schedule(POLL_ACTIVE); return; }
-        polling = false;
-        refreshing(false);
-        document.dispatchEvent(new CustomEvent("radar:refreshEnd"));
-        toast(st && st.last_run && st.last_run.failed ? "跑完了，但部分模块失败" : "已是最新");
-        schedule(POLL_IDLE);
-        return;
+        if (st.busy) { schedule(POLL_ACTIVE); return; }
+        finishRefresh();
+        if (updateAvailable) { reloadOnce(); return; }
+        var run = st.last_run || {};
+        if (run.status === "failed" || run.status === "interrupted") {
+          toast((run.error || "本次更新未完成，详情见后台状态").replace(/（\w+）$/, ""), 3400);
+        } else if (run.failed || st.error) {
+          toast("部分模块未更新，详情见后台状态", 3400);
+        } else {
+          toast("已是最新");
+        }
+      } else {
+        announce(st);
       }
       schedule(POLL_IDLE);
     }).catch(function () {
-      if (fresh) fresh.textContent = "离线";
-      document.dispatchEvent(new CustomEvent("radar:refreshEnd"));
+      if (seq !== statusRequest || reloading) return;
+      if (fresh) fresh.textContent = "暂时离线";
+      if (polling) {
+        finishRefresh();
+        toast("暂时无法确认更新结果，请稍后重试", 3400);
+      }
       schedule(POLL_IDLE * 2);
     });
   }
@@ -193,14 +213,14 @@
   }
 
   function requestRefresh() {
+    if (reloading || polling || (btn && btn.disabled)) return;
+    ++statusRequest;
     // 成长与书房只重新载入当前页面，避免为了刷新书单触发全站采集。
-    if (document.getElementById("set-env") || document.getElementById("peak-app") || document.querySelector('[data-tab="reader"].selected')) {
-      location.reload();
+    if (updateAvailable || document.getElementById("set-env") || document.getElementById("peak-app") || document.querySelector('[data-tab="reader"].selected')) {
+      reloadOnce();
       return;
     }
-    if (polling) return;
-    polling = true;
-    refreshRequested = true;
+    clearTimeout(timer);
     refreshing(true);
     if (pullEl) {
       pullEl.classList.add("pull-show", "pull-spin");
@@ -208,20 +228,18 @@
     }
     toast("正在拉取最新数据…", 1800);
 
-    fetch("/api/refresh", { method: "POST",
-                            headers: { "Accept": "application/json" } })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-      .then(function (res) {
-        if (!res.ok) throw new Error((res.j && res.j.error) || ("HTTP " + res.ok));
+    updateRequest("/api/refresh", "POST")
+      .then(function () {
+        polling = true;
         schedule(POLL_ACTIVE);
         vibrate(15);
       })
       .catch(function (e) {
         polling = false;
-        refreshRequested = false;
         refreshing(false);
         hidePullIndicator();
-        toast("触发失败：" + (e.message || e), 3200);
+        toast(e.name === "AbortError" ? "连接超时，请稍后查看后台状态" :
+              e.name === "TypeError" ? "暂时无法连接服务" : e.message, 3200);
         schedule(POLL_IDLE);
       });
   }
@@ -1676,7 +1694,7 @@
 
         if (o.rebuilt === false) {
           // 服务端正在跑采集，没重建站点 —— 如实说，别谎称"已生效"
-          parts.push("采集正在进行，页面稍后自动更新");
+          parts.push("采集正在进行，完成后请刷新页面");
           say(parts.join("；"), trouble ? "warn" : "ok");
           return;
         }
@@ -1717,12 +1735,6 @@
     if (!document.hidden) { clearTimeout(timer); tick(); updateGreeting(); }
   });
   window.addEventListener("online", function () { clearTimeout(timer); tick(); });
-
-  try {
-    var seen = localStorage.getItem(LAST_SEEN_KEY);
-    if (seen && seen !== PAGE_FP) toast("上次访问后有新数据", 3200);
-    localStorage.setItem(LAST_SEEN_KEY, PAGE_FP);
-  } catch (e) {}
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {

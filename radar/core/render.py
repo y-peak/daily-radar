@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from datetime import datetime
@@ -26,8 +27,9 @@ from . import charts, md
 from .config import Config
 from .module import Module
 from .publication import serialized, staging
-from .store import (build_index, fingerprint, module_dates, read_json,
-                    read_text, save_index)
+from .store import (RELEASE_FILE, build_index, fingerprint, latest_date,
+                    module_dates, read_json, read_text, release_info,
+                    save_index, write_json)
 
 
 def make_env(cfg: Config) -> Environment:
@@ -74,8 +76,45 @@ def _render_body(env: Environment, cfg: Config, ctx: dict) -> str:
     return env.get_template("module_generic.html").render(**ctx)
 
 
+def _ui_revision(cfg: Config) -> str:
+    """页面改版也应能被发现。重建时间和临时目录名不参与计算。"""
+    files = [*cfg.template_dir.glob("*.html"), *cfg.modules_dir.glob("*/*.html"),
+             *cfg.static_dir.glob("*.js"), *cfg.static_dir.glob("*.css")]
+    digest = hashlib.sha256()
+    for path in sorted(files):
+        digest.update(path.relative_to(cfg.root).as_posix().encode() + b"\0")
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def _verify_reader(data_dir: Path, public: Path) -> None:
+    """书房、书籍目录和每一章必须连通，包括内置书和已导入的书。"""
+    reader = public / "reader"
+    shelf = (reader / "index.html").read_text(encoding="utf-8")
+    date = latest_date(data_dir, "reader")
+    snapshot = read_json(data_dir / "reader" / f"{date}.json") if date else {}
+    if not isinstance(snapshot, dict):
+        raise ValueError("书房快照不可读")
+    books = {b["slug"]: b for b in snapshot.get("books") or []}
+    for file in (data_dir / "library").glob("*.json"):
+        if file.stem not in books or not (reader / file.stem / "part-001.html").stat().st_size:
+            raise ValueError("导入书籍构建不完整")
+    for slug, book in books.items():
+        prefix = f"/reader/{slug}/"
+        if f'href="{prefix}"' not in shelf:
+            raise ValueError("书房缺少书籍入口")
+        directory = (reader / slug / "index.html").read_text(encoding="utf-8")
+        if not directory:
+            raise ValueError("书籍目录为空")
+        for chapter in book.get("chapters") or []:
+            page = chapter["slug"] + ".html"
+            if f'href="{prefix}{page}"' not in directory or not (reader / slug / page).stat().st_size:
+                raise ValueError("书籍章节或链接不完整")
+
+
 @serialized
-def build_site(cfg: Config, app: dict, modules: list, log=print, index: dict | None = None) -> dict:
+def build_site(cfg: Config, app: dict, modules: list, log=print, index: dict | None = None,
+               *, on_publish=None) -> dict:
     """重建整个静态站点。返回统计信息。
 
     索引在这里**现算**而不是读盘上的旧文件：读旧文件会让首页的"累计天数"和
@@ -83,16 +122,19 @@ def build_site(cfg: Config, app: dict, modules: list, log=print, index: dict | N
     """
     if index is None:
         index = build_index(cfg.data_dir, [m.meta() for m in modules])
+    index = dict(index, ui_revision=_ui_revision(cfg))
     with staging(cfg.public_dir, lambda: save_index(cfg.data_dir, index)) as public:
         stats = _render_site(cfg, app, modules, log, index, public)
         for module in modules:
             if not (public / module.name / "index.html").stat().st_size:
                 raise ValueError("模块入口不完整")
         if any(m.name == "reader" for m in modules):
-            for book in (cfg.data_dir / "library").glob("*.json"):
-                for page in ("index.html", "part-001.html"):
-                    if not (public / "reader" / book.stem / page).stat().st_size:
-                        raise ValueError("书籍构建不完整")
+            _verify_reader(cfg.data_dir, public)
+        if on_publish:
+            on_publish()
+        info = release_info(index, stats["fingerprint"], datetime.now().isoformat(timespec="seconds"))
+        write_json(public / RELEASE_FILE, info)
+        stats["published_at"] = info["published_at"]
     return stats
 
 

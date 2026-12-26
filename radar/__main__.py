@@ -27,8 +27,7 @@ from .core import registry, store
 from .core.config import Config, load
 from .core.http import HttpClient
 from .core.module import Context
-from .core.render import build_site
-from .core.runner import run_all, today
+from .core.runner import rebuild, run_all, today
 
 # --------------------------------------------------------------- 新模块骨架
 MODULE_TEMPLATE = '''"""{title} 模块。
@@ -147,7 +146,7 @@ def cmd_run(args) -> int:
 def cmd_build(args) -> int:
     cfg = load(args.root)
     modules = registry.ordered(registry.discover(cfg.modules_dir))
-    build_site(cfg, cfg.section("app"), modules, log=_log)
+    rebuild(cfg, cfg.section("app"), modules, log=_log)
     return 0
 
 
@@ -160,11 +159,12 @@ def cmd_serve(args) -> int:
 def cmd_status(args) -> int:
     cfg = load(args.root)
     modules = registry.ordered(registry.discover(cfg.modules_dir))
-    index = store.load_index(cfg.data_dir)
+    index = store.load_release(cfg.public_dir, cfg.data_dir)
     by_name = {m["name"]: m for m in index.get("modules", [])}
 
     print(f"{cfg.section('app').get('name')} v{__version__}  ·  根目录 {cfg.root}")
-    print(f"指纹  {store.fingerprint(index, cfg.data_dir)}")
+    print(f"指纹  {index['fingerprint'] or '尚未发布'}")
+    print(f"发布  {index.get('published_at') or index.get('generated_at') or '—'}")
     print("-" * 62)
     print(f"{'模块':<22}{'状态':<8}{'最新数据':<13}{'累计':<6}")
     for m in modules:
@@ -179,9 +179,10 @@ def cmd_status(args) -> int:
         print("-" * 62)
         print("最近运行：")
         for r in runs:
-            print(f"  {r.get('started_at')}  成功 {r.get('ok')} / 失败 {r.get('failed')}"
-                  f"  {r.get('elapsed')}s"
-                  + ("  (dry-run)" if r.get("dry_run") else ""))
+            task = "重建" if r.get("kind") == "build" else "采集"
+            result = r.get("error") or r.get("status") or "旧记录"
+            print(f"  {r.get('started_at')}  {task} {result}  "
+                  f"成功 {r.get('ok')} / 失败 {r.get('failed')}  {r.get('elapsed', '—')}s")
     else:
         print("还没有运行记录。")
     return 0

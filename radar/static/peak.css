@@ -505,3 +505,14 @@ body.reading-tool{overflow:hidden}
 #finish-book{white-space:normal}
 .citation-back{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));padding:11px 18px;border-radius:24px;border:1px solid #ffffff38;background:var(--ink);box-shadow:0 3px 16px #102e2930;color:white;font-size:15px;z-index:141}
 .co-open .citation-back{display:none}
+
+/* 站点内容更新独立于安卓安装包。 */
+.peak #toast{width:max-content;max-width:calc(100vw - 36px);bottom:calc(86px + env(safe-area-inset-bottom));background:var(--text);color:var(--bg);text-align:center}
+.peak #refresh-btn[data-update]{position:relative}
+.peak #refresh-btn[data-update]::after{content:"";position:absolute;right:6px;top:6px;width:7px;height:7px;border:2px solid var(--bg);border-radius:50%;background:var(--brand)}
+#peak-app .job-info > summary{cursor:pointer;padding:9px 0;min-height:var(--peak-touch,44px)}
+#peak-app .job-data h3{margin:15px 0 7px;padding-top:14px;border-top:1px solid var(--border);font-size:14px}
+#peak-app .job-data p{margin-top:10px}
+#peak-app .site-line{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
+#peak-app .site-line span:last-child{color:var(--text);font-variant-numeric:tabular-nums}
+#peak-app .site-status small{margin-top:2px;line-height:1.55}

@@ -13,11 +13,39 @@ from threading import local
 _held = local()
 
 
+def _writer_lock(live):
+    return live.parent / ('.' + live.name + '.publish.lock')
+
+
+def writer_active(live):
+    """A CLI collector is invisible to the web process's in-memory busy flag."""
+    path = _writer_lock(live)
+    if getattr(_held, 'lock', None) == path:
+        return True
+    if not path.exists():
+        return False
+    with path.open('rb') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+@contextmanager
+def stable_release(live, *, switching=False):
+    """Only block readers during exchange / rollback, never during collection."""
+    path = live.parent / ('.' + live.name + '.switch.lock')
+    with path.open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX if switching else fcntl.LOCK_SH)
+        yield
+
+
 def serialized(fn):
     """run_all calls build_site recursively. Other threads and processes must wait."""
     @wraps(fn)
     def wrapped(cfg, *args, **kwargs):
-        path = cfg.public_dir.parent / ('.' + cfg.public_dir.name + '.publish.lock')
+        path = _writer_lock(cfg.public_dir)
         if getattr(_held, 'lock', None) == path:
             return fn(cfg, *args, **kwargs)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,20 +88,41 @@ def staging(live, save):
         for name in ('index.html', 'manifest.json', 'static/app.js'):
             if not (stage / name).stat().st_size:
                 raise ValueError('站点构建不完整')
-        existed = live.is_dir()
-        if existed:
-            exchange(stage, live)
-        else:
-            stage.rename(live)
-        try:
-            save()
-        except BaseException:
-            if existed:
-                exchange(stage, live)
-            else:
-                live.rename(stage)
-            raise
-        if existed:
-            if previous.is_dir() and not previous.is_symlink():
-                previous.rename(Path(tmp) / 'discard')
-            stage.rename(previous)
+        with stable_release(live, switching=True):
+            if not live.is_dir():
+                stage.rename(live)
+                try:
+                    save()
+                except BaseException:
+                    live.rename(stage)
+                    raise
+                return
+
+            # Put the candidate in the recovery slot first. Exchange leaves the
+            # old site there, so no fallible rename is needed after saving the index.
+            discard = Path(tmp) / 'discard'
+            if previous.is_symlink():
+                raise ValueError('回退目录不能是符号链接')
+            if previous.is_dir():
+                previous.rename(discard)
+            switched = False
+            try:
+                stage.rename(previous)
+                exchange(previous, live)
+                switched = True
+                try:
+                    save()
+                except BaseException:
+                    exchange(previous, live)
+                    switched = False
+                    raise
+            except BaseException:
+                if switched:
+                    # Even rollback failed. The recovery slot still contains
+                    # the last good version and must not be cleaned up.
+                    raise
+                if previous.is_dir():
+                    previous.rename(stage)
+                if discard.exists():
+                    discard.rename(previous)
+                raise

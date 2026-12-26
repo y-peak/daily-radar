@@ -11,7 +11,7 @@
     GET  /api/status    当前数据指纹 + 最近一次运行结果 + 是否正在跑
     POST /api/refresh   立刻触发一轮采集（异步执行，立即返回）
 
-前端轮询 /api/status，指纹一变就 reload —— 这就是"监测到更新并自行拉取"。
+前端轮询 /api/status，只有已发布的指纹变化才提示刷新。
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from .core import registry, store
 from .core.config import Config, load
 from .core.http import HttpClient
 from .core.module import Context, load_sibling
+from .core.publication import stable_release, writer_active
 from .core.runner import run_all, today
 
 # --------------------------------------------------------------------- 运行态
@@ -78,7 +79,7 @@ def _run_pipeline(cfg: Config, modules: list) -> None:
     except Exception as exc:  # noqa: BLE001
         log(f"采集异常：{type(exc).__name__}: {exc}")
         with _lock:
-            _state["error"] = f"{type(exc).__name__}: {exc}"
+            _state["error"] = f"采集异常（{type(exc).__name__}）"
     finally:
         with _lock:
             _state["busy"] = False
@@ -126,6 +127,22 @@ def _ver_tuple(text: str) -> tuple:
     真正的版本比较走 `versionCode`。
     """
     return tuple(int(x) for x in re.findall(r"\d+", text or ""))
+
+
+def _public_run(run, busy):
+    """兼容旧回执，不把旧日志中的路径、异常正文带给客户端。"""
+    if not run:
+        return None
+    row = dict(run)
+    row.setdefault("kind", "collect")
+    row.setdefault("status", "partial" if row.get("failed") else "ok")
+    if row["status"] == "running" and not busy:
+        row.update(status="interrupted", error="任务中断，未收到完成记录")
+    if row.get("site"):
+        row["site"] = {k: v for k, v in row["site"].items() if k != "public_dir"}
+    row["modules"] = [dict(m, error=str(m["error"]).split(":", 1)[0])
+                      if m.get("error") else m for m in row.get("modules", [])]
+    return row
 
 
 def create_app(root: Path | None = None) -> Flask:
@@ -187,6 +204,7 @@ def create_app(root: Path | None = None) -> Flask:
 
     # -------------------------------------------------------------- 页面
     @app.get("/")
+    @stable_release(public)
     def home():
         if not (public / "index.html").exists():
             return (
@@ -264,6 +282,7 @@ def create_app(root: Path | None = None) -> Flask:
         return _send_apk(target)
 
     @app.get("/<path:rel>")
+    @stable_release(public)
     def asset(rel: str):
         # 目录 → 找它的 index.html
         target = _safe_join(public, rel)
@@ -282,26 +301,25 @@ def create_app(root: Path | None = None) -> Flask:
     # ---------------------------------------------------------------- API
     @app.get("/api/status")
     def api_status():
-        """手机端轮询它。指纹变了就说明有新数据。"""
-        index = store.load_index(cfg.data_dir)
-        runs = store.load_runs(cfg.data_dir, limit=1)
+        """版本和来源日期只取自已生效页面。采集进度可来自另一个进程。"""
+        index = store.load_release(public, cfg.data_dir)
+        runs = store.load_runs(cfg.data_dir, limit=store.MAX_RUNS)
         with _lock:
             busy = _state["busy"]
-            error = _state["error"]
+            fallback_error = _state["error"]
+        if runs and runs[0].get("status") == "running":
+            busy = busy or writer_active(public)
+        last = _public_run(runs[0] if runs else None, busy)
+        collection = next((r for r in runs if r.get("kind", "collect") == "collect"), None)
         latest = max([m.get("latest") or "" for m in index.get("modules", [])] or [""])
         return jsonify({
+            **index,
             "app": cfg.section("app").get("name"),
-            "fingerprint": store.fingerprint(index, cfg.data_dir),
-            "generated_at": index.get("generated_at"),
             "latest": latest or None,
             "busy": busy,
-            "error": error,
-            "modules": [
-                {"name": m.get("name"), "title": m.get("title"),
-                 "latest": m.get("latest"), "days": m.get("days", 0)}
-                for m in index.get("modules", [])
-            ],
-            "last_run": runs[0] if runs else None,
+            "error": last.get("error") if last else fallback_error,
+            "last_run": last,
+            "last_collection": _public_run(collection, busy),
         })
 
     @app.get("/api/app")
@@ -487,7 +505,7 @@ def create_app(root: Path | None = None) -> Flask:
         if not modules:
             return jsonify({"error": "没有发现任何模块"}), 400
         with _lock:
-            if _state["busy"]:
+            if _state["busy"] or writer_active(public):
                 return jsonify({"busy": True, "error": "已有一轮采集在进行"}), 409
             _state["busy"] = True
             _state["started_at"] = datetime.now().isoformat(timespec="seconds")

@@ -133,3 +133,10 @@ ReaderSpeech.java 用麦克风录制单声道 AAC/M4A，临时文件打开后即
 - `/api/reading-jobs` 需鉴权。搜书下载每 2 分钟检查，经典选书和笔记每半小时。状态通过 SSH 写入 reader-private，仅返回时间、待处理数和有限状态码。查询连接每分钟更新一次本地套接字时间。连接正常不代表匹配到了相关段落。Mac 休眠或未挂盘时允许暂停。
 - 项目榜前十从匹配 Git 版本静态提取函数范围、控制结构和标识符。Python 使用 AST，其他语言仅为词法线索。运行 `tools/deep_mac.py --structure-only --preview` 只检查结构元数据，不执行归档代码。既有人工核对片段标记单列。失败不覆盖旧详解。
 - 采集、手动生成和书库发布共用 `radar/core/publication.py` 的跨进程锁，发布目标与候选目录须在同一文件系统。Linux 需支持 renameat2 交换，macOS 需支持 renamex_np 交换。成功保留上版静态目录 `.public.radar-previous`，写索引失败时换回旧目录。正式部署仍要另备份源文件与数据索引。
+
+## 2026-12-27 网页发布与采集状态
+
+- 进入「我的 → 后台状态」查看最近发布、最近采集、各页数据日期和 Mac 任务。页面生成失败与数据源超时分开显示。融资余额缺失时保留交易日并显示「暂无数据」，走势图仅取实际观测点。
+- 右上角刷新图标的小点表示网页已有新版。Android 安装包继续通过「版本与更新」单独检查。网页后台轮询不会重载正在阅读的章节。
+- 候选站点的 `.radar-release.json` 随页面切换。采集、单独重建和切换回执查看 `data/runs.json`。同一版本反复重建时不会重复提示。故障时先核对 `python -m radar status` 和页面版本，再按部署备份恢复。同一批次的源文件、页面、清单和索引需一起核对。
+- 在隔离副本执行 `python -m unittest tools.test_market_margin tools.test_release tools.test_publication`。完成副本构建后用 `node tools/release_probe.cjs public` 验证发布提示、失败状态与手动刷新，探针在本地模拟站点接口。

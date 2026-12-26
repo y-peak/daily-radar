@@ -67,5 +67,6 @@ radar/static/covers/
 
 # Atomic site generation
 .public.publish.lock
+.public.switch.lock
 .public.radar-previous/
 .radar-build-*/

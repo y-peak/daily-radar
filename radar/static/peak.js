@@ -271,6 +271,52 @@ function versionSummary(){
    if(status)status.textContent=newer?'可更新至 v'+(o.versionName||o.versionCode):'已是最新版本';
  }).catch(()=>{if(status)status.textContent='未能检查，点此重试'});
 }
+function releaseSummary(st){
+ const stamp=value=>value?String(value).replace('T',' ').slice(0,16):'暂无记录';
+ const phases={collect:'正在采集',render:'正在生成页面',publish:'正在发布',prune:'正在清理历史'};
+ const row=(label,value)=>'<p class="site-line"><span>'+esc(label)+'</span><span>'+esc(value)+'</span></p>';
+ const task=(label,run)=>{
+  if(!run)return row(label,'暂无记录');
+  const failed=run.status==='failed'||run.status==='interrupted';
+  const running=run.status==='running';
+  const missing=(run.modules||[]).filter(m=>m.status==='failed').map(m=>
+   (m.title||m.name)+(m.error==='TimeoutError'?'超时':'未更新'));
+  const detail=running?(phases[run.stage]||'进行中'):failed?(run.error||'未完成').replace(/（\w+）$/,''):
+   run.failed?'部分来源未更新':run.finished_at?'已完成':'开始时间';
+  return row(label,stamp(run.finished_at||run.started_at))+'<small>'+esc(detail)+'</small>'+
+   (missing.length?'<small>'+esc(missing.join('、'))+'</small>':'');
+ };
+ const last=st.last_run;
+ let content=row(st.published_at?'最近发布':'页面生成',stamp(st.published_at||st.generated_at));
+ if(last?.kind==='build'){
+  if(last.status==='ok')content+='<small>仅重建页面，沿用已有数据</small>';
+  else content+=task('最近重建',last);
+ }
+ content+=task('最近采集',st.last_collection||(last?.kind!=='build'?last:null));
+ const sources=(st.modules||[]).map(m=>row(m.title||m.name,m.latest||'暂无数据')).join('');
+ return content+(sources?'<h3>各页数据日期</h3>'+sources:'');
+}
+function queryJobs(body){
+ const site=document.createElement('div'), mac=document.createElement('div');
+ site.className='site-status';
+ site.textContent='正在查询发布记录…';
+ mac.textContent='正在查询 Mac 任务…';
+ body.replaceChildren(site,mac);
+ get('/api/status').then(st=>{site.innerHTML=releaseSummary(st)})
+  .catch(()=>{site.textContent='暂时无法查询发布记录，收起再打开可重试。'});
+ get('/api/reading-jobs').then(result=>{
+  const names={fetch:'搜书下载',books:'选书与笔记同步',query:'书内查询',vectors:'书内向量',hints:'章节提炼',deep:'榜单详解'};
+  mac.innerHTML='<h3>Mac 任务</h3>';
+  for(const [id,label] of Object.entries(names)){
+   const job=result[id]||{},node=document.createElement('p');
+   node.textContent=label+' · '+PeakReading.jobText(job);
+   if(job.pending)node.textContent+=' · 待处理 '+job.pending;
+   const time=document.createElement('small');
+   time.textContent=id==='query'?(job.at?'上次连接回执 '+new Date(job.at*1000).toLocaleString('zh-CN'):'未连接，仅使用全文检索'):job.success?'上次成功 '+new Date(job.success*1000).toLocaleString('zh-CN'):'暂无成功记录';
+   node.append(time);mac.append(node);
+  }
+ }).catch(()=>{mac.textContent='暂时无法查询 Mac 任务，收起再打开可重试。'});
+}
 function mine(){
  const native=window.RadarNative;
  let name='';
@@ -284,24 +330,7 @@ function mine(){
    heading('我的收藏 · '+Object.keys(saved).length,'#discover','去发现')+
    (Object.keys(saved).length?rows(Object.values(saved).reverse()):'<a class="sheet emptyx" href="#discover">在「发现」中点收藏图标，把想试的工具留在这里。</a>');
  const jobs=app.querySelector('.job-info');
- jobs.ontoggle=async()=>{
-   if(!jobs.open)return;
-   const body=jobs.querySelector('.job-data');
-   body.textContent='正在查询…';
-   try{
-    const result=await get('/api/reading-jobs');
-    const names={fetch:'搜书下载',books:'选书与笔记同步',query:'书内查询',vectors:'书内向量',hints:'章节提炼',deep:'榜单详解'};
-    body.replaceChildren();
-    for(const [id,label] of Object.entries(names)){
-     const job=result[id]||{}, node=document.createElement('p');
-     node.textContent=label+' · '+PeakReading.jobText(job);
-     if(job.pending)node.textContent+=' · 待处理 '+job.pending;
-     const time=document.createElement('small');
-     time.textContent=id==='query'?(job.at?'上次连接回执 '+new Date(job.at*1000).toLocaleString('zh-CN'):'未连接，仅使用全文检索'):job.success?'上次成功 '+new Date(job.success*1000).toLocaleString('zh-CN'):'暂无成功记录';
-     node.append(time);body.append(node);
-    }
-   }catch{body.textContent='暂时无法查询，收起再打开可重试。'}
- };
+ jobs.ontoggle=()=>{if(jobs.open)queryJobs(jobs.querySelector('.job-data'))};
  if(native)versionSummary();
 }
 function fundPage(){
